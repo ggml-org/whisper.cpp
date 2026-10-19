@@ -63,8 +63,6 @@ def parse_target(target_str):
         parts = target_str.split(":", 1)
         host = parts[1] if len(parts) > 1 else None
         return "linux", host
-    elif target_str in ("wos", "windows"):
-        return "windows", None
     else:
         return None, None
 
@@ -118,7 +116,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Unified runner for whisper.cpp tools on Snapdragon (natively, via ADB, or via SSH)."
     )
-    parser.add_argument("--target", help="Execution target (e.g. android[:serial]/adb[:serial], linux:[user@]host/lnx:[user@]host/ubuntu:[user@]host, windows/wos) (default: local run)")
+    parser.add_argument("--target", help="Execution target (e.g. android[:serial]/adb[:serial], linux:[user@]host/lnx:[user@]host/ubuntu:[user@]host) (default: local run)")
     parser.add_argument("--target-dir", help="Target directory on the device (default: /data/local/tmp/whisper.cpp for Android, ~/whisper.cpp for Linux)")
     parser.add_argument("--install-dir", help="Install directory name (defaults to pkg-TARGET or pkg-TARGET-dbg prefix based on target)")
     parser.add_argument("--debug", action="store_true", help="Use debug build (defaults to pkg-TARGET-dbg folder)")
@@ -173,7 +171,7 @@ def main():
     if args.target:
         target_type, target_val = parse_target(args.target)
         if not target_type:
-            logger.error(f"Error: Invalid target format '{args.target}'. Must be android[:serial]/adb[:serial], linux:[user@]host/lnx:[user@]host/ubuntu:[user@]host, or windows/wos.")
+            logger.error(f"Error: Invalid target format '{args.target}'. Must be android[:serial]/adb[:serial] or linux:[user@]host/lnx:[user@]host/ubuntu:[user@]host.")
             sys.exit(1)
         target_prefix = args.target.split(":", 1)[0]
 
@@ -185,7 +183,7 @@ def main():
             install_dir = f"pkg-{target_prefix}{suffix}"
         else:
             # Smart branch folder detection for local run if default is not set
-            prefixes = ("wos", "windows", "lnx", "linux", "ubuntu", "adb", "android")
+            prefixes = ("lnx", "linux", "ubuntu", "adb", "android")
             suffixes = ("-dbg", "") if args.debug else ("", "-dbg")
             found = False
             for suffix in suffixes:
@@ -312,17 +310,12 @@ def main():
         if target_type in ("android", "linux"):
             resolved_exec = f"./bin/{executable}"
         else:
-            if platform.system() == "Windows":
-                resolved_exec = os.path.normpath(os.path.join(package_path, "bin", f"{executable}.exe"))
-            else:
-                resolved_exec = os.path.normpath(os.path.join(package_path, "bin", executable))
+            resolved_exec = os.path.normpath(os.path.join(package_path, "bin", executable))
         cmd_args[0] = resolved_exec
 
     # Note: whisper tools select the device with -dev N (GPU/HTP index) and fall back to CPU with -ng,
     # so no --device argument is injected here. Use --devices to select the HTP sessions (GGML_HEXAGON_DEVICES).
     basename = os.path.basename(executable)
-    if basename.endswith(".exe"):
-        basename = basename[:-4]
 
     if basename in ("whisper-cli", "whisper-bench", "whisper-server", "whisper-stream"):
         if "-t" not in cmd_args and "--threads" not in cmd_args:
@@ -378,19 +371,12 @@ def main():
         res = subprocess.run(full_cmd)
         sys.exit(res.returncode)
 
-    elif target_type == "windows":
-        logger.info("Windows target execution is currently a stub.")
-        sys.exit(0)
-
     else:
         # Run locally
         local_env = os.environ.copy()
         lib_dir = os.path.normpath(os.path.join(package_path, "lib"))
         local_env["ADSP_LIBRARY_PATH"] = lib_dir
-        if platform.system() == "Windows":
-            local_env["PATH"] = lib_dir + os.path.pathsep + local_env.get("PATH", "")
-        else:
-            local_env["LD_LIBRARY_PATH"] = lib_dir + os.path.pathsep + local_env.get("LD_LIBRARY_PATH", "")
+        local_env["LD_LIBRARY_PATH"] = lib_dir + os.path.pathsep + local_env.get("LD_LIBRARY_PATH", "")
 
         for k in MANAGED_ENV_NAMES:
             local_env.pop(k, None)

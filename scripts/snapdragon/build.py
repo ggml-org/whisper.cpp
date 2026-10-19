@@ -11,7 +11,6 @@ import platform
 import shutil
 import logging
 
-from sdk import validate_windows_sdks
 
 logger = logging.getLogger("build")
 
@@ -27,8 +26,6 @@ def parse_target(target_str):
         parts = target_str.split(":", 1)
         host = parts[1] if len(parts) > 1 else None
         return "linux", host
-    elif target_str in ("wos", "windows"):
-        return "windows", None
     else:
         return None, None
 
@@ -44,7 +41,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Build whisper.cpp for Snapdragon using cross-compilation docker containers or natively."
     )
-    parser.add_argument("--target", default="android", help="Compilation target and deployment definition (e.g. android[:serial]/adb[:serial], linux:[user@]host/lnx:[user@]host/ubuntu:[user@]host, windows/wos) (default: android)")
+    parser.add_argument("--target", default="android", help="Compilation target and deployment definition (e.g. android[:serial]/adb[:serial], linux:[user@]host/lnx:[user@]host/ubuntu:[user@]host) (default: android)")
     parser.add_argument("--build-dir", help="Build directory name (defaults to build-TARGET[-dbg], e.g. build-android)")
     parser.add_argument("--install-dir", help="Install directory name (defaults to pkg-TARGET[-dbg], e.g. pkg-android)")
     parser.add_argument("--jobs", "-j", type=int, help="Number of build jobs (defaults to CPU thread count)")
@@ -64,15 +61,8 @@ def main():
 
     target_type, target_val = parse_target(args.target)
     if not target_type:
-        logger.error(f"Error: Invalid target format '{args.target}'. Must be android[:serial]/adb[:serial], linux:[user@]host/lnx:[user@]host/ubuntu:[user@]host, or windows/wos.")
+        logger.error(f"Error: Invalid target format '{args.target}'. Must be android[:serial]/adb[:serial] or linux:[user@]host/lnx:[user@]host/ubuntu:[user@]host.")
         sys.exit(1)
-
-    if target_type == "windows":
-        logger.info("Windows target selected. Forcing native compilation...")
-        args.no_docker = True
-        if platform.system() != "Windows":
-            logger.warning("Warning: Windows compilation is intended to run on Windows arm64 hosts.")
-        validate_windows_sdks()
 
     # Determine preset and check if it's debug
     preset = args.preset
@@ -81,15 +71,7 @@ def main():
     else:
         is_debug = args.debug
         config_type = "debug" if is_debug else "release"
-        if args.no_docker:
-            if target_type == "windows" or platform.system() == "Windows":
-                preset = f"arm64-windows-snapdragon-{config_type}"
-            elif target_type == "linux":
-                preset = f"arm64-linux-snapdragon-{config_type}"
-            else:
-                preset = f"arm64-android-snapdragon-{config_type}"
-        else:
-            preset = f"arm64-linux-snapdragon-{config_type}" if target_type == "linux" else f"arm64-android-snapdragon-{config_type}"
+        preset = f"arm64-linux-snapdragon-{config_type}" if target_type == "linux" else f"arm64-android-snapdragon-{config_type}"
 
     target_prefix = args.target.split(":", 1)[0]
     suffix = "-dbg" if is_debug else ""
@@ -259,8 +241,6 @@ def main():
             subprocess.run(chmod_cmd)
             logger.info("SSH/SCP deploy completed successfully!")
 
-        elif target_type == "windows":
-            logger.info("\nPush for Windows on Snapdragon (windows) target is currently a stub.")
 
 
 if __name__ == "__main__":
