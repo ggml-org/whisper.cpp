@@ -1604,3 +1604,5 @@ namespace ggml_cuda_mma {
 #endif // AMD_WMMA_AVAILABLE
     }
 }
+
+// campaign-a660 probe 20261128T210159Z (benign comment; no functional change)
