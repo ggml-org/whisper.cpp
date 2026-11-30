@@ -10,9 +10,8 @@
 # previous version tag and the release commit, one line per commit.
 #
 # The release commit is the commit <version> points at when the tag exists,
-# HEAD otherwise. The nightly release is the b* tag pointing at that commit
-# (release.yml tags the same commit); the link is only generated when that
-# tag exists.
+# HEAD otherwise. The nightly release is the nearest b* tag reachable from
+# the release commit and the link is only generated when such a tag exists.
 #
 # Env (when running in GitHub Actions):
 #   GITHUB_OUTPUT: previous_tag, changelog_title, changelog and nightly are written here
@@ -58,8 +57,9 @@ else
     CHANGELOG_TITLE="Changelog"
 fi
 
-# Nightly release: the b* tag pointing at the release commit (|| true: no match is not an error)
-NIGHTLY_TAG="$(git tag --points-at "${RELEASE_COMMIT}" | grep -E '(^|-)b[0-9]+(-[0-9a-f]{7})?$' | head -n 1 || true)"
+# Nightly release: the nearest b* tag pointing at or ancestral to the release commit.
+# (|| true: no match is not an error)
+NIGHTLY_TAG="$(git describe --tags --match 'b[0-9]*' --abbrev=0 "${RELEASE_COMMIT}" 2>/dev/null || true)"
 
 NIGHTLY=""
 if [[ -n "${NIGHTLY_TAG}" ]]; then
