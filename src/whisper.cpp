@@ -2411,6 +2411,13 @@ static bool whisper_encode_internal(
                    void * abort_callback_data) {
     const int64_t t_start_us = ggml_time_us();
 
+    // a negative mel_offset indexes before the mel buffer below (i0/i1), causing a
+    // heap-buffer-overflow / crash (DoS). Reject it instead (#4213)
+    if (mel_offset < 0) {
+        WHISPER_LOG_ERROR("%s: negative mel_offset (%d) is not allowed\n", __func__, mel_offset);
+        return false;
+    }
+
     // conv
     {
         auto & sched = wstate.sched_conv.sched;
@@ -6975,6 +6982,14 @@ int whisper_full_with_state(
 
     result_all.clear();
 
+    // reject negative offsets early: a negative offset_ms makes seek_start negative
+    // (see below) and is also used to index before the mel buffer in whisper_encode_internal,
+    // causing a heap-buffer-overflow / crash (DoS) when reached from whisper-server (#4213)
+    if (params.offset_ms < 0) {
+        WHISPER_LOG_ERROR("%s: negative offset_ms (%d) is not allowed\n", __func__, params.offset_ms);
+        return -7;
+    }
+
     if (n_samples > 0) {
         // compute log mel spectrogram
         if (whisper_pcm_to_mel_with_state(ctx, state, samples, n_samples, params.n_threads) != 0) {
@@ -8007,7 +8022,20 @@ int whisper_full_parallel(
     // prepare separate states for each thread
     std::vector<whisper_state*> states;
 
-    const int offset_samples = (WHISPER_SAMPLE_RATE*params.offset_ms)/1000;
+    // reject negative offsets: a negative offset_ms makes offset_samples negative,
+    // which produces a pointer before the PCM buffer for the worker threads below
+    // (heap-buffer-overflow / crash, DoS). Compute in 64-bit and validate (#4213)
+    if (params.offset_ms < 0) {
+        WHISPER_LOG_ERROR("%s: negative offset_ms (%d) is not allowed\n", __func__, params.offset_ms);
+        return -7;
+    }
+
+    const int64_t offset_samples64 = (int64_t)(WHISPER_SAMPLE_RATE)*params.offset_ms/1000;
+    if (offset_samples64 > n_samples) {
+        WHISPER_LOG_ERROR("%s: offset_ms (%d) is past the end of the audio\n", __func__, params.offset_ms);
+        return -2;
+    }
+    const int offset_samples = (int) offset_samples64;
     const int n_samples_per_processor = (n_samples - offset_samples)/n_processors;
 
     // the calling thread will process the first chunk
