@@ -1,6 +1,5 @@
 #include "common.h"
 #include "common-whisper.h"
-
 #include "whisper.h"
 #include "grammar-parser.h"
 
@@ -14,6 +13,9 @@
 #include <vector>
 #include <cstring>
 #include <cfloat>
+#include <cstdint>
+#include <exception>
+#include <set>
 
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -56,7 +58,9 @@ struct whisper_params {
 
     bool debug_mode      = false;
     bool translate       = false;
-    bool detect_language = false;
+    bool detect_language  = false;
+    bool detect_languages = false;
+    int  language_step_ms = 30000;
     bool diarize         = false;
     bool tinydiarize     = false;
     bool split_on_word   = false;
@@ -196,7 +200,30 @@ static bool whisper_params_parse(int argc, char ** argv, whisper_params & params
         else if (arg == "-pp"   || arg == "--print-progress")       { params.print_progress  = true; }
         else if (arg == "-nt"   || arg == "--no-timestamps")        { params.no_timestamps   = true; }
         else if (arg == "-l"    || arg == "--language")             { params.language        = whisper_param_turn_lowercase(ARGV_NEXT); }
-        else if (arg == "-dl"   || arg == "--detect-language")      { params.detect_language = true; }
+        else if (arg == "-dl" || arg == "--detect-language") { params.detect_language = true; }
+        else if (arg == "--language-step") {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "error: missing language step\n");
+                return false;
+            }
+
+            try {
+                size_t consumed = 0;
+                std::string value = argv[++i];
+                params.language_step_ms = std::stoi(value, &consumed);
+
+                if (consumed != value.size() || params.language_step_ms <= 0) {
+                    fprintf(stderr, "error: invalid language step\n");
+                    return false;
+                }
+            } catch (const std::exception &) {
+                fprintf(stderr, "error: invalid language step\n");
+                return false;
+            }
+        }
+        else if (arg == "-dls" || arg == "--detect-languages") {
+            params.detect_languages = true;
+        }
         else if (                  arg == "--prompt")               { params.prompt          = ARGV_NEXT; }
         else if (                  arg == "--carry-initial-prompt") { params.carry_initial_prompt = true; }
         else if (arg == "-m"    || arg == "--model")                { params.model           = ARGV_NEXT; }
@@ -279,7 +306,9 @@ static void whisper_print_usage(int /*argc*/, char ** argv, const whisper_params
     fprintf(stderr, "  -pp,       --print-progress       [%-7s] print progress\n",                                 params.print_progress ? "true" : "false");
     fprintf(stderr, "  -nt,       --no-timestamps        [%-7s] do not print timestamps\n",                        params.no_timestamps ? "true" : "false");
     fprintf(stderr, "  -l LANG,   --language LANG        [%-7s] spoken language ('auto' for auto-detect)\n",       params.language.c_str());
-    fprintf(stderr, "  -dl,       --detect-language      [%-7s] exit after automatically detecting language\n",    params.detect_language ? "true" : "false");
+    fprintf(stderr, "  -dl,       --detect-language      [%-7s] exit after automatically detecting language\n", params.detect_language ? "true" : "false");
+    fprintf(stderr, "  -dls,      --detect-languages     [%-7s] detect multiple languages\n", params.detect_languages ? "true" : "false");
+    fprintf(stderr, "            --language-step        [%-7d] detection interval in milliseconds\n", params.language_step_ms);
     fprintf(stderr, "             --prompt PROMPT        [%-7s] initial prompt (max n_text_ctx/2 tokens)\n",       params.prompt.c_str());
     fprintf(stderr, "             --carry-initial-prompt [%-7s] always prepend initial prompt\n",                  params.carry_initial_prompt ? "true" : "false");
     fprintf(stderr, "  -m FNAME,  --model FNAME          [%-7s] model path\n",                                     params.model.c_str());
@@ -1215,8 +1244,8 @@ int main(int argc, char ** argv) {
             fprintf(stderr, "%s: processing '%s' (%d samples, %.1f sec), %d threads, %d processors, %d beams + best of %d, lang = %s, task = %s, %stimestamps = %d ...\n",
                     __func__, fname_inp.c_str(), int(pcmf32.size()), float(pcmf32.size())/WHISPER_SAMPLE_RATE,
                     params.n_threads, params.n_processors, params.beam_size, params.best_of,
-                    params.language.c_str(),
-                    params.translate ? "translate" : "transcribe",
+                    params.detect_languages ? "auto" : params.language.c_str(),
+                    params.detect_languages ? "detect-languages" : (params.translate ? "translate" : "transcribe"),
                     params.tinydiarize ? "tdrz = 1, " : "",
                     params.no_timestamps ? 0 : 1);
 
@@ -1226,6 +1255,67 @@ int main(int argc, char ** argv) {
                 fprintf(stderr, "%s: confidence: highlighted (low confidence), underlined (medium), dim (high confidence)\n", __func__);
             }
             fprintf(stderr, "\n");
+        }
+        if (params.detect_languages) {
+            if (!whisper_is_multilingual(ctx)) {
+                fprintf(stderr, "Error: a multilingual model is required\n");
+                whisper_free(ctx);
+                return 10;
+            }
+
+            if (whisper_pcm_to_mel(ctx, pcmf32.data(),
+                                  pcmf32.size(), params.n_threads) != 0) {
+                fprintf(stderr, "Error: failed to compute mel spectrogram\n");
+                whisper_free(ctx);
+                return 10;
+            }
+
+            std::set<int> languages;
+
+            std::vector<float> probs(whisper_lang_max_id() + 1, 0.0f);
+
+            const int64_t duration_ms =
+                (1000LL * pcmf32.size()) / WHISPER_SAMPLE_RATE;
+
+            const int64_t start_ms = params.offset_t_ms;
+
+            const int64_t end_ms = params.duration_ms > 0
+                ? std::min(start_ms + params.duration_ms, duration_ms)
+                : duration_ms;
+
+            const int step_ms = params.language_step_ms;
+
+            if (start_ms < 0 || start_ms >= end_ms ||
+                step_ms <= 0 || end_ms > INT32_MAX) {
+                fprintf(stderr, "error: invalid detection interval\n");
+                whisper_free(ctx);
+                return 10;
+            }
+
+            for (int64_t offset_ms = start_ms;
+                 offset_ms < end_ms;
+                 offset_ms += step_ms) {
+                const int lang_id = whisper_lang_auto_detect(
+                    ctx,
+                    offset_ms,
+                    params.n_threads,
+                    probs.data()
+                );
+
+                if (lang_id < 0) {
+                    fprintf(stderr, "Error: language detection failed\n");
+                    whisper_free(ctx);
+                    return 10;
+                }
+
+                languages.insert(lang_id);
+            }
+
+            for (const int id : languages) {
+                printf("Detected language: %s\n", whisper_lang_str(id));
+            }
+
+            continue;
         }
 
         // run the inference
