@@ -6563,8 +6563,10 @@ static void whisper_process_logits(
         }
     }
 
-    // compute probs
-    whisper_compute_probs(logits, n_logits, logprobs, probs);
+    // The greedy sampler only needs timestamp probabilities and new record maxima.
+    if (params.strategy != WHISPER_SAMPLING_GREEDY || !(temperature < 1e-6f)) {
+        whisper_compute_probs(logits, n_logits, logprobs, probs);
+    }
 
 #if 0
     // print first 100 logits - token string : logit
@@ -6653,13 +6655,10 @@ static whisper_token_data whisper_sample_token(
         double max_ts = 0.0;
 
         for (int i = vocab.token_beg; i < n_logits; i++) {
-            if (probs[i] == -INFINITY) {
-                continue;
-            }
-
-            sum_ts += probs[i];
-            if (max_ts < probs[i]) {
-                max_ts = probs[i];
+            const float p = best ? expf(logprobs[i]) : probs[i];
+            sum_ts += p;
+            if (max_ts < p) {
+                max_ts = p;
                 result.tid = i;
             }
         }
@@ -6669,10 +6668,18 @@ static whisper_token_data whisper_sample_token(
     }
 
     if (best) {
+        float highest = -INFINITY;
         for (int i = 0; i < n_logits; ++i) {
-            if (result.p < probs[i]) {
+            const float lp = logprobs[i];
+            if (!(lp > highest)) {
+                continue;
+            }
+            highest = lp;
+            // Compare rounded probabilities too, so equal expf results keep the earlier token.
+            const float p = expf(lp);
+            if (result.p < p) {
                 result.id   = i;
-                result.p    = probs[i];
+                result.p    = p;
                 result.plog = logprobs[i];
             }
         }
