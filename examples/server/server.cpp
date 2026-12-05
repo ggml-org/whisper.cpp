@@ -424,12 +424,12 @@ void whisper_print_segment_callback(struct whisper_context * ctx, struct whisper
                     }
                 }
 
-                const char * text = whisper_full_get_token_text(ctx, i, j);
-                const float  p    = whisper_full_get_token_p   (ctx, i, j);
+                float p = 0.0f;
+                const std::string text = get_token_text_utf8(ctx, i, j, p);
 
                 const int col = std::max(0, std::min((int) k_colors.size() - 1, (int) (std::pow(p, 3)*float(k_colors.size()))));
 
-                printf("%s%s%s%s", speaker.c_str(), k_colors[col].c_str(), text, "\033[0m");
+                printf("%s%s%s%s", speaker.c_str(), k_colors[col].c_str(), text.c_str(), "\033[0m");
             }
         } else {
             const char * text = whisper_full_get_segment_text(ctx, i);
