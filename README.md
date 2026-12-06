@@ -354,7 +354,7 @@ The conversion and runtime have been tested with rknn-toolkit2 2.3.2 and librknn
   python3 -m venv rknn_conv_env
   source rknn_conv_env/bin/activate
   python -m pip install "setuptools==80.10.2" "wheel==0.48.0"
-  python -m pip install --no-build-isolation "torch==2.4.0" "onnx==1.17.0" "rknn-toolkit2==2.3.2"
+  python -m pip install --no-build-isolation "torch==2.4.0" "onnx==1.16.1" "rknn-toolkit2==2.3.2"
   python -m pip install --no-build-isolation --no-deps "openai-whisper==20231117"
   python -m pip install "numpy==1.26.4" "tqdm==4.70.1" "more-itertools==11.2.1" "tiktoken==0.14.0" "numba==0.68.1"
   ```
@@ -367,6 +367,10 @@ The conversion and runtime have been tested with rknn-toolkit2 2.3.2 and librknn
   with `--no-deps` and its remaining dependencies are installed explicitly. `triton` is only used
   by Whisper's CUDA decoding kernels, not by the ONNX export path, so the `triton` 3.0.0 installed
   with `torch` is not a problem here.
+
+  A third quirk concerns `onnx`: the `rknn-toolkit2` 2.3.2 aarch64 wheel pins `onnx==1.16.1`
+  exactly, while the x86_64 wheel only requires `onnx>=1.16.1`. The install above therefore
+  pins `onnx` to 1.16.1 so the same commands resolve on both architectures.
 
 - Generate the RKNN encoder from the official OpenAI Whisper weights:
 
