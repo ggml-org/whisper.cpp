@@ -38,7 +38,8 @@ def convert_silero_vad(output_path, print_tensors=True):
         fout.write(model_type.encode('utf-8'))
 
         version_parts = silero_version.split('.')
-        major, minor, patch = map(int, version_parts)
+        major, minor, *rest = map(int, version_parts)
+        patch = rest[0] if rest else 0
         print(f"Version: {major}.{minor}.{patch}")
         fout.write(struct.pack("i", major))
         fout.write(struct.pack("i", minor))
