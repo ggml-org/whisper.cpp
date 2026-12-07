@@ -140,28 +140,32 @@ target_compile_definitions(${LANG_DETECT_ABORT_TEST} PRIVATE
 add_test(NAME ${LANG_DETECT_ABORT_TEST} COMMAND ${LANG_DETECT_ABORT_TEST})
 set_tests_properties(${LANG_DETECT_ABORT_TEST} PROPERTIES LABELS "tiny;gh")
 
-# VAD test tests VAD in isolation
-set(VAD_TEST test-vad)
-add_executable(${VAD_TEST} ${VAD_TEST}.cpp)
-target_include_directories(${VAD_TEST} PRIVATE ../include ../ggml/include ../examples)
-target_link_libraries(${VAD_TEST} PRIVATE common)
-target_compile_definitions(${VAD_TEST} PRIVATE
-    VAD_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/for-tests-silero-v6.2.0-ggml.bin"
-    SAMPLE_PATH="${PROJECT_SOURCE_DIR}/samples/jfk.wav")
-add_test(NAME ${VAD_TEST} COMMAND ${VAD_TEST})
-set_tests_properties(${VAD_TEST} PROPERTIES LABELS "unit")
+# Build both model versions through the existing target names.
+add_custom_target(test-vad)
+add_custom_target(test-vad-full)
 
-# VAD test full uses whisper_full with VAD enabled
-set(VAD_TEST test-vad-full)
-add_executable(${VAD_TEST} ${VAD_TEST}.cpp)
-target_include_directories(${VAD_TEST} PRIVATE ../include ../ggml/include ../examples)
-target_link_libraries(${VAD_TEST} PRIVATE common)
-target_compile_definitions(${VAD_TEST} PRIVATE
-    WHISPER_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/ggml-base.en.bin"
-    VAD_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/for-tests-silero-v6.2.0-ggml.bin"
-    SAMPLE_PATH="${PROJECT_SOURCE_DIR}/samples/jfk.wav")
-add_test(NAME ${VAD_TEST} COMMAND ${VAD_TEST})
-set_tests_properties(${VAD_TEST} PROPERTIES LABELS "base;en")
+function(add_silero_tests VERSION)
+    foreach(TEST_SOURCE test-vad test-vad-full)
+        set(TEST_TARGET ${TEST_SOURCE}-${VERSION})
+        add_executable(${TEST_TARGET} ${TEST_SOURCE}.cpp)
+        target_include_directories(${TEST_TARGET} PRIVATE ../include ../ggml/include ../examples)
+        target_link_libraries(${TEST_TARGET} PRIVATE common)
+        target_compile_definitions(${TEST_TARGET} PRIVATE
+            VAD_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/for-tests-silero-v${VERSION}-ggml.bin"
+            SAMPLE_PATH="${PROJECT_SOURCE_DIR}/samples/jfk.wav")
+        add_test(NAME ${TEST_TARGET} COMMAND ${TEST_TARGET})
+        add_dependencies(${TEST_SOURCE} ${TEST_TARGET})
+    endforeach()
+
+    set_tests_properties(test-vad-${VERSION} PROPERTIES LABELS "unit")
+
+    target_compile_definitions(test-vad-full-${VERSION} PRIVATE
+        WHISPER_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/ggml-base.en.bin")
+    set_tests_properties(test-vad-full-${VERSION} PROPERTIES LABELS "base;en")
+endfunction()
+
+add_silero_tests(6.2.0)
+add_silero_tests(6.3.0)
 
 # Parakeet model loading test
 set(PARAKEET_TEST test-parakeet)

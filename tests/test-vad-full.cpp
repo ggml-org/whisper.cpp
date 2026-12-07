@@ -54,8 +54,19 @@ int main() {
     assert(strcmp(" And so my fellow Americans, ask not what your country can do for you,"
                   " ask what you can do for your country.",
            whisper_full_get_segment_text(wctx, 0)) == 0);
-    assert(whisper_full_get_segment_t0(wctx, 0) == 32);
-    assert(whisper_full_get_segment_t1(wctx, 0) == 1051);
+    const int64_t t0 = whisper_full_get_segment_t0(wctx, 0);
+    const int64_t t1 = whisper_full_get_segment_t1(wctx, 0);
+    fprintf(stderr, "Segment timestamps: %lld -> %lld\n", (long long) t0, (long long) t1);
+
+    if (vad_model_path.find("silero-v6.2.0-ggml.bin") != std::string::npos) {
+        assert(t0 == 32);
+        assert(t1 == 1051);
+    } else if (vad_model_path.find("silero-v6.3.0-ggml.bin") != std::string::npos) {
+        assert(t0 == 29);
+        assert(t1 == 1046);
+    } else {
+        assert(false && "Missing timestamp expectations for this VAD model");
+    }
 
     // token times mapped back to the original timeline: ordered, non-negative duration
     const int n_tokens = whisper_full_n_tokens(wctx, 0);
