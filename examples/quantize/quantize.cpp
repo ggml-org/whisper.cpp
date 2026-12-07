@@ -144,6 +144,10 @@ static bool whisper_model_quantize(const std::string & fname_inp, const std::str
         for (int i = 0; i < n_vocab; i++) {
             uint32_t len;
             finp.read ((char *) &len, sizeof(len));
+            if (!finp || len >= sizeof(word)) {
+                fprintf(stderr, "%s: invalid model file '%s' (bad token length)\n", __func__, fname_inp.c_str());
+                return false;
+            }
             fout.write((char *) &len, sizeof(len));
 
             word[len] = '\0';
