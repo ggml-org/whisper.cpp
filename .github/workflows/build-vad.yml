@@ -52,4 +52,4 @@ jobs:
       - name: Test
         shell: bash
         run: |
-          ctest -R '^test-vad-[0-9]$' --test-dir build --output-on-failure -VV
+          ctest -R '^test-vad-[0-9]' --test-dir build --output-on-failure -VV
