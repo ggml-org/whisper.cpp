@@ -4591,6 +4591,7 @@ struct whisper_vad_context {
     struct ggml_tensor * h_state;
     struct ggml_tensor * c_state;
     std::vector<float>   probs;
+    std::vector<float>   context;
 };
 
 struct whisper_vad_context_params whisper_vad_default_context_params(void) {
@@ -4686,7 +4687,7 @@ static ggml_backend_buffer_type_t select_weight_buft(const whisper_vad_hparams &
 static ggml_tensor * whisper_vad_build_stft_layer(ggml_context * ctx0,
         const whisper_vad_model & model, ggml_tensor * cur) {
     // Apply reflective padding to the input tensor
-    ggml_tensor * padded = ggml_pad_reflect_1d(ctx0, cur, 64, 64);
+    ggml_tensor * padded = ggml_pad_reflect_1d(ctx0, cur, 0, 64);
 
     struct ggml_tensor * stft = ggml_conv_1d(ctx0, model.stft_forward_basis, padded, model.hparams.lstm_input_size, 0, 1);
 
@@ -4789,7 +4790,7 @@ static struct ggml_cgraph * whisper_vad_build_graph(whisper_vad_context & vctx) 
 
     ggml_cgraph * gf = ggml_new_graph(ctx0);
 
-    struct ggml_tensor * frame = ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, vctx.n_window, 1);
+    struct ggml_tensor * frame = ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, vctx.n_context + vctx.n_window, 1);
     ggml_set_name(frame, "frame");
     ggml_set_input(frame);
 
@@ -5267,6 +5268,7 @@ struct whisper_vad_context * whisper_vad_init_with_params(
 
 void whisper_vad_reset_state(whisper_vad_context * vctx) {
     ggml_backend_buffer_clear(vctx->buffer, 0);
+    vctx->context.assign(vctx->n_context, 0.0f);
 }
 
 bool whisper_vad_detect_speech_no_reset(
@@ -5284,7 +5286,10 @@ bool whisper_vad_detect_speech_no_reset(
     vctx->probs.resize(n_chunks);
     WHISPER_LOG_INFO("%s: props size: %u\n", __func__, n_chunks);
 
-    std::vector<float> window(vctx->n_window, 0.0f);
+    if (vctx->context.empty()) {
+        vctx->context.assign(vctx->n_context, 0.0f);
+    }
+    std::vector<float> window(vctx->n_context + vctx->n_window, 0.0f);
 
     auto & sched = vctx->sched.sched;
 
@@ -5307,23 +5312,10 @@ bool whisper_vad_detect_speech_no_reset(
 
         const int chunk_len = idx_end - idx_start;
 
-        if (chunk_len < vctx->n_window) {
-            WHISPER_LOG_INFO("%s: chunk_len: %d < n_window: %d\n", __func__, chunk_len, vctx->n_window);
-            std::vector<float> partial_chunk(vctx->n_window, 0.0f);
-            std::copy(samples + idx_start, samples + idx_end, partial_chunk.begin());
-
-            // Copy the zero-padded chunk to the window.
-            const int samples_to_copy_max = vctx->n_window;
-            const int samples_to_copy_cur = std::min(samples_to_copy_max, (int)partial_chunk.size());
-            std::copy(partial_chunk.begin(), partial_chunk.begin() + samples_to_copy_cur, window.begin());
-            if (samples_to_copy_cur < samples_to_copy_max) {
-                std::fill(window.begin() + samples_to_copy_cur, window.end(), 0.0f);
-            }
-        } else {
-            // Copy current frame samples to the window.
-            const int samples_to_copy = std::min(idx_end - idx_start, vctx->n_window);
-            std::copy(samples + idx_start, samples + idx_start + samples_to_copy, window.begin());
-        }
+        // Prepend the previous tail and zero-pad the final partial frame.
+        std::copy(vctx->context.begin(), vctx->context.end(), window.begin());
+        std::copy(samples + idx_start, samples + idx_end, window.begin() + vctx->n_context);
+        std::fill(window.begin() + vctx->n_context + chunk_len, window.end(), 0.0f);
 
         // Set the frame tensor data with the samples.
         ggml_backend_tensor_set(frame, window.data(), 0, ggml_nelements(frame) * sizeof(float));
@@ -5336,6 +5328,8 @@ bool whisper_vad_detect_speech_no_reset(
 
         // Get the probability for this chunk.
         ggml_backend_tensor_get(prob, &vctx->probs[i], 0, sizeof(float));
+
+        std::copy(window.end() - vctx->n_context, window.end(), vctx->context.begin());
 
         //WHISPER_LOG_DEBUG("chunk %d: p = %7.3f\n", i, probs[i]);
     }
