@@ -5,8 +5,9 @@ Normally invoked through CMake:
   cmake --build build --target check-vad-probs-6.3.0
   cmake --build build --target check-vad-segments-6.3.0
 
-The segments targets compare synthetic speech-boundary cases using the same
-version-specific environments. They fail on differences from upstream Silero.
+The segments targets compare synthetic speech-boundary cases against the
+corrected Silero 6.3 algorithm, including when using 6.2 model weights. Probability
+targets continue to use each model's own package version.
 
 Requires Python 3.9-3.12 with venv/pip. Select it at CMake configuration time
 with -DPython3_EXECUTABLE=/path/to/python if necessary.

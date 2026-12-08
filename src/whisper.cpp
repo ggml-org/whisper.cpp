@@ -5399,7 +5399,7 @@ struct whisper_vad_segments * whisper_vad_segments_from_probs(
     if (max_speech_duration_s > 100000.0f) {
         max_speech_samples = INT_MAX / 2;
     } else {
-        int64_t temp = (int64_t)sample_rate * (int64_t)(max_speech_duration_s) - n_window - 2 * speech_pad_samples;
+        int64_t temp = (int64_t)(sample_rate * (double)max_speech_duration_s) - n_window - 2 * speech_pad_samples;
         max_speech_samples = (temp > INT_MAX) ? INT_MAX / 2 : (int)temp;
         if (max_speech_samples < 0) {
             max_speech_samples = INT_MAX / 2;
@@ -5469,9 +5469,16 @@ struct whisper_vad_segments * whisper_vad_segments_from_probs(
             } else {
                 speeches.push_back({ curr_speech_start, curr_sample });
 
+                if (temp_end || curr_prob < neg_threshold) {
+                    // cut inside a pause (wait for speech to return)
+                    is_speech_segment = false;
+                    has_curr_speech = false;
+                } else {
+                    // speech continues.
+                    curr_speech_start = curr_sample;
+                    has_curr_speech = true;
+                }
                 prev_end = next_start = temp_end = 0;
-                is_speech_segment = false;
-                has_curr_speech = false;
                 continue;
             }
         }

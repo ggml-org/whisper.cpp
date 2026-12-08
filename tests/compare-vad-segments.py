@@ -11,6 +11,10 @@ Forced-split cases follow the scenarios in Silero's tests/test_max_speech_split.
 Uses Silero's legacy last-silence split strategy (use_max_poss_sil_at_max_speech=False),
 which matches the strategy implemented by whisper.cpp. It does not test Silero's
 newer longest-silence strategy.
+
+CMake uses Silero 6.3.0's corrected segmentation for every model version. Running
+this script with 6.2 still exposes its historical forced-split bugs on the
+python side (https://github.com/snakers4/silero-vad/pull/813).
 """
 
 import argparse
@@ -61,6 +65,11 @@ def cases():
         "max_speech_duration_s": 5.0, "min_silence_duration_ms": 500, "speech_pad_ms": 0}, 0
     yield "fractional_max_duration", [0.9] * 100, {
         "max_speech_duration_s": 1.5, "min_speech_duration_ms": 0, "speech_pad_ms": 0}, 0
+    yield "subsecond_max_duration", [0.9] * 50, {
+        "max_speech_duration_s": 0.5, "min_speech_duration_ms": 0, "speech_pad_ms": 0}, 0
+    # The first below-threshold window coincides with the forced cut (no temp_end yet).
+    yield "forced_split_at_pause_start", [0.9] * 62 + [0.05] * 10 + [0.9] * 30, {
+        "max_speech_duration_s": 2.0, "speech_pad_ms": 0}, 0
 
 
 def main():
