@@ -145,6 +145,10 @@ add_executable(test-vad-probs test-vad-probs.cpp)
 target_include_directories(test-vad-probs PRIVATE ../include ../ggml/include ../examples)
 target_link_libraries(test-vad-probs PRIVATE common)
 
+add_executable(test-vad-segments test-vad-segments.cpp)
+target_include_directories(test-vad-segments PRIVATE ../include ../ggml/include)
+target_link_libraries(test-vad-segments PRIVATE whisper)
+
 # Optional reference checks: dependencies are installed only when a check is run.
 find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
 if (Python3_Interpreter_FOUND AND Python3_VERSION VERSION_LESS "3.13" AND NOT CMAKE_CROSSCOMPILING)
@@ -158,6 +162,16 @@ if (Python3_Interpreter_FOUND AND Python3_VERSION VERSION_LESS "3.13" AND NOT CM
                 --atol 0.005
                 "${PROJECT_SOURCE_DIR}/samples/jfk.wav"
             DEPENDS test-vad-probs
+            USES_TERMINAL
+            VERBATIM)
+        add_custom_target(check-vad-segments-${VERSION}
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/run-vad-probs.py"
+                --venv "${CMAKE_CURRENT_BINARY_DIR}/venvs/silero-${VERSION}"
+                --version "${PACKAGE_VERSION}"
+                --check segments
+                --runner $<TARGET_FILE:test-vad-segments>
+                --model "${PROJECT_SOURCE_DIR}/models/for-tests-silero-v${VERSION}-ggml.bin"
+            DEPENDS test-vad-segments
             USES_TERMINAL
             VERBATIM)
     endfunction()

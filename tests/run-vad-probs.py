@@ -3,6 +3,10 @@
 Normally invoked through CMake:
   cmake --build build --target check-vad-probs-6.2.0
   cmake --build build --target check-vad-probs-6.3.0
+  cmake --build build --target check-vad-segments-6.3.0
+
+The segments targets compare synthetic speech-boundary cases using the same
+version-specific environments. They fail on differences from upstream Silero.
 
 Requires Python 3.9-3.12 with venv/pip. Select it at CMake configuration time
 with -DPython3_EXECUTABLE=/path/to/python if necessary.
@@ -78,9 +82,14 @@ def main():
     parser.add_argument("--version", required=True, help="Exact silero-vad package version")
     parser.add_argument("--runner", required=True, type=Path)
     parser.add_argument("--model", required=True, type=Path)
-    parser.add_argument("--atol", required=True, type=float)
-    parser.add_argument("audio", nargs="+", type=Path)
+    parser.add_argument("--check", choices=("probabilities", "segments"), default="probabilities")
+    parser.add_argument("--atol", default=0.005, type=float)
+    parser.add_argument("audio", nargs="*", type=Path)
     args = parser.parse_args()
+    if args.check == "probabilities" and not args.audio:
+        parser.error("probability comparisons require at least one audio file")
+    if args.check == "segments" and args.audio:
+        parser.error("segment comparisons use synthetic probabilities, not audio files")
     if not (3, 9) <= sys.version_info[:2] < (3, 13):
         parser.error("the pinned PyTorch dependencies require Python 3.9-3.12")
     if not math.isfinite(args.atol) or args.atol < 0:
@@ -90,9 +99,12 @@ def main():
             parser.error(f"file not found: {path}")
     try:
         python = prepare_environment(args.venv.resolve(), args.version)
-        run([str(python), str(Path(__file__).with_name("compare-vad-probs.py")),
-             "--runner", str(args.runner.resolve()), "--model", str(args.model.resolve()),
-             "--atol", str(args.atol), *[str(path.resolve()) for path in args.audio]])
+        script = "compare-vad-probs.py" if args.check == "probabilities" else "compare-vad-segments.py"
+        command = [str(python), str(Path(__file__).with_name(script)),
+                   "--runner", str(args.runner.resolve()), "--model", str(args.model.resolve())]
+        if args.check == "probabilities":
+            command += ["--atol", str(args.atol), *[str(path.resolve()) for path in args.audio]]
+        run(command)
     except (OSError, subprocess.CalledProcessError) as error:
         print(f"VAD comparison failed: {error}", file=sys.stderr)
         return 1
