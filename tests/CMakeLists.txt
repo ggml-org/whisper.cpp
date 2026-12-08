@@ -140,6 +140,34 @@ target_compile_definitions(${LANG_DETECT_ABORT_TEST} PRIVATE
 add_test(NAME ${LANG_DETECT_ABORT_TEST} COMMAND ${LANG_DETECT_ABORT_TEST})
 set_tests_properties(${LANG_DETECT_ABORT_TEST} PROPERTIES LABELS "tiny;gh")
 
+# Probability runner for tests/compare-vad-probs.py (not an actual test).
+add_executable(test-vad-probs test-vad-probs.cpp)
+target_include_directories(test-vad-probs PRIVATE ../include ../ggml/include ../examples)
+target_link_libraries(test-vad-probs PRIVATE common)
+
+# Optional reference checks: dependencies are installed only when a check is run.
+find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+if (Python3_Interpreter_FOUND AND Python3_VERSION VERSION_LESS "3.13" AND NOT CMAKE_CROSSCOMPILING)
+    function(add_silero_probability_check VERSION PACKAGE_VERSION)
+        add_custom_target(check-vad-probs-${VERSION}
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/run-vad-probs.py"
+                --venv "${CMAKE_CURRENT_BINARY_DIR}/venvs/silero-${VERSION}"
+                --version "${PACKAGE_VERSION}"
+                --runner $<TARGET_FILE:test-vad-probs>
+                --model "${PROJECT_SOURCE_DIR}/models/for-tests-silero-v${VERSION}-ggml.bin"
+                --atol 0.005
+                "${PROJECT_SOURCE_DIR}/samples/jfk.wav"
+            DEPENDS test-vad-probs
+            USES_TERMINAL
+            VERBATIM)
+    endfunction()
+
+    add_silero_probability_check(6.2.0 6.2.0)
+    add_silero_probability_check(6.3.0 6.3)
+elseif (NOT CMAKE_CROSSCOMPILING)
+    message(STATUS "Silero probability checks require Python 3.9-3.12. Set with Python3_EXECUTABLE")
+endif()
+
 # Build both model versions through the existing target names.
 add_custom_target(test-vad)
 add_custom_target(test-vad-full)
