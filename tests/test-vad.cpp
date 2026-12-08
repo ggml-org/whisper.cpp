@@ -34,9 +34,18 @@ void test_detect_speech(
 
 struct whisper_vad_segments * test_detect_timestamps(
         struct whisper_vad_context * vctx,
-        struct whisper_vad_params params) {
+        struct whisper_vad_params params,
+        const std::string & vad_model_path) {
     struct whisper_vad_segments * timestamps = whisper_vad_segments_from_probs(vctx, params);
-    assert(whisper_vad_segments_n_segments(timestamps) == 4);
+    assert(timestamps != nullptr);
+
+    if (vad_model_path.find("silero-v6.2.0-ggml.bin") != std::string::npos) {
+        assert(whisper_vad_segments_n_segments(timestamps) == 4);
+    } else if (vad_model_path.find("silero-v6.3.0-ggml.bin") != std::string::npos) {
+        assert(whisper_vad_segments_n_segments(timestamps) == 5);
+    } else {
+        assert(false && "Missing segment expectations for this VAD model");
+    }
 
     for (int i = 0; i < whisper_vad_segments_n_segments(timestamps); ++i) {
         printf("VAD segment %d: start = %.2f, end = %.2f\n", i,
@@ -76,7 +85,7 @@ int main() {
     test_detect_speech(vctx, params, pcmf32.data(), pcmf32.size());
 
     // Test speech timestamps (uses speech probabilities from above)
-    struct whisper_vad_segments * timestamps = test_detect_timestamps(vctx, params);
+    struct whisper_vad_segments * timestamps = test_detect_timestamps(vctx, params, vad_model_path);
 
     whisper_vad_free_segments(timestamps);
     whisper_vad_free(vctx);

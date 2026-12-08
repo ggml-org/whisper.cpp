@@ -63,7 +63,7 @@ int main() {
         assert(t1 == 1051);
     } else if (vad_model_path.find("silero-v6.3.0-ggml.bin") != std::string::npos) {
         assert(t0 == 29);
-        assert(t1 == 1046);
+        assert(t1 == 1047);
     } else {
         assert(false && "Missing timestamp expectations for this VAD model");
     }

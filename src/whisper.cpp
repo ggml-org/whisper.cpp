@@ -5507,27 +5507,6 @@ struct whisper_vad_segments * whisper_vad_segments_from_probs(
         speeches.push_back({ curr_speech_start, audio_length_samples });
     }
 
-    // Merge adjacent segments with small gaps in between (post-processing)
-    if (speeches.size() > 1) {
-        int merged_count = 0;
-        for (int i = 0; i < (int) speeches.size() - 1; i++) {
-            // Define maximum gap allowed for merging (e.g., 200ms converted to samples)
-            int max_merge_gap_samples = sample_rate * 200 / 1000;
-
-            // If the gap between this segment and the next is small enough
-            if (speeches[i+1].start - speeches[i].end < max_merge_gap_samples) {
-                // Merge by extending current segment to the end of next segment
-                speeches[i].end = speeches[i+1].end;
-                speeches.erase(speeches.begin() + i + 1);
-
-                i--;
-                merged_count++;
-            }
-        }
-        WHISPER_LOG_INFO("%s: Merged %d adjacent segments, now have %d segments\n",
-                         __func__, merged_count, (int) speeches.size());
-    }
-
     // Double-check for minimum speech duration
     for (int i = 0; i < (int) speeches.size(); i++) {
         if (speeches[i].end - speeches[i].start < min_speech_samples) {
