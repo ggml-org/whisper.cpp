@@ -50,6 +50,9 @@ def cases():
     yield "large_padding_no_overlap", [0.9] * 20 + [0.05] * 12 + [0.9] * 20, {"speech_pad_ms": 300}, 0
     yield "low_threshold_ends_speech", [0.9] * 20 + [0.0] * 20, {"threshold": 0.1}, 0
     yield "partial_final_window", [0.9] * 40, {}, 300
+    yield "partial_single_window", [0.9], {"min_speech_duration_ms": 0}, 300
+    # 4096 padded samples exceed 250 ms, but the 3796 real samples do not.
+    yield "padding_must_not_satisfy_min_duration", [0.9] * 8, {}, 300
     yield "forced_split_continuous_speech", [0.9] * 200, {
         "max_speech_duration_s": 2.0, "min_speech_duration_ms": 0, "speech_pad_ms": 0}, 0
     yield "forced_split_hysteresis", [0.9] * 20 + [0.45] * 280, {

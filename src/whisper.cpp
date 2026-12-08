@@ -4579,6 +4579,7 @@ struct whisper_vad_context {
     int     n_window;
     int     n_context;
     int     n_threads;
+    int     n_samples = 0; // Original audio length for the current probability buffer.
 
     std::vector<ggml_backend_t> backends;
     ggml_backend_buffer_t       buffer = nullptr;
@@ -5284,6 +5285,7 @@ bool whisper_vad_detect_speech_no_reset(
     WHISPER_LOG_INFO("%s: n_chunks: %d\n", __func__, n_chunks);
 
     vctx->probs.resize(n_chunks);
+    vctx->n_samples = n_samples;
     WHISPER_LOG_INFO("%s: props size: %u\n", __func__, n_chunks);
 
     if (vctx->context.empty()) {
@@ -5385,7 +5387,7 @@ struct whisper_vad_segments * whisper_vad_segments_from_probs(
     int     n_window                = vctx->n_window;
     int     sample_rate             = WHISPER_SAMPLE_RATE;
     int     min_silence_samples     = sample_rate * min_silence_duration_ms / 1000;
-    int     audio_length_samples    = n_probs * n_window;
+    int     audio_length_samples    = vctx->n_samples;
 
     // Min number of samples to be considered valid speech.
     int     min_speech_samples      = sample_rate * min_speech_duration_ms / 1000;
