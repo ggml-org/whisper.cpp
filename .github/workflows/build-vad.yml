@@ -10,7 +10,8 @@ on:
             '**/*.h',
             '**/*.hpp',
             '**/*.c',
-            '**/*.cpp']
+            '**/*.cpp',
+            'tests/**/*.py']
 
   pull_request:
     types: [opened, synchronize, reopened]
@@ -20,6 +21,7 @@ on:
             '**/*.hpp',
             '**/*.c',
             '**/*.cpp',
+            'tests/**/*.py',
             '!bindings/ruby/**',
             '!bindings/go/**',
             '!examples/addon.node/**']
@@ -53,3 +55,15 @@ jobs:
         shell: bash
         run: |
           ctest -R '^test-vad-[0-9]' --test-dir build --output-on-failure -VV
+
+      - name: Check VAD probabilities
+        shell: bash
+        run: |
+          for version in 6.2.0 6.3.0; do
+            cmake --build build --target check-vad-probs-$version
+          done
+
+      - name: Check VAD segments
+        shell: bash
+        run: |
+          cmake --build build --target check-vad-segments-6.3.0
