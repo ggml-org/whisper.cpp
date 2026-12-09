@@ -72,3 +72,41 @@ jobs:
         shell: bash
         run: |
           cmake --build build --target check-vad-segments
+
+  vad-timestamps:
+    runs-on: [self-hosted, Linux, gb10, perf]
+    container: "nvidia/cuda:13.4.3-devel-ubuntu26.04"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          apt-get update
+          apt-get install -y ffmpeg
+
+      - name: Build
+        shell: bash
+        run: |
+          cmake -B build -DGGML_CUDA=ON -DGGML_NATIVE=OFF
+          cmake --build build --config Release
+
+      - name: Download whisper model
+        shell: bash
+        run: |
+          bash models/download-ggml-model.sh base.en models
+
+      - name: Download samples
+        shell: bash
+        run: |
+          make samples
+          ffmpeg -i samples/gb1.ogg -ar 16000 -ac 1 -c:a pcm_s16le samples/gb1.wav
+
+      - name: Check VAD timestamps
+        shell: bash
+        run: |
+          for version in 6.2.0 6.3.0; do
+            ./build/tests/test-vad-timestamps-$version samples/gb1.wav
+          done

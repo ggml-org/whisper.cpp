@@ -205,6 +205,14 @@ function(add_silero_tests VERSION)
     target_compile_definitions(test-vad-full-${VERSION} PRIVATE
         WHISPER_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/ggml-base.en.bin")
     set_tests_properties(test-vad-full-${VERSION} PROPERTIES LABELS "base;en")
+
+    set(TIMESTAMPS_TARGET test-vad-timestamps-${VERSION})
+    add_executable(${TIMESTAMPS_TARGET} test-vad-timestamps.cpp)
+    target_include_directories(${TIMESTAMPS_TARGET} PRIVATE ../include ../ggml/include ../examples)
+    target_link_libraries(${TIMESTAMPS_TARGET} PRIVATE common)
+    target_compile_definitions(${TIMESTAMPS_TARGET} PRIVATE
+        VAD_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/for-tests-silero-v${VERSION}-ggml.bin"
+        WHISPER_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/ggml-base.en.bin")
 endfunction()
 
 add_silero_tests(6.2.0)
