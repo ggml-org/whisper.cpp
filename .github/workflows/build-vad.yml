@@ -108,5 +108,5 @@ jobs:
         shell: bash
         run: |
           for version in 6.2.0 6.3.0; do
-            ./build/tests/test-vad-timestamps-$version samples/gb1.wav
+            MAX_LEN=11 ./build/tests/test-vad-timestamps-$version samples/gb1.wav
           done

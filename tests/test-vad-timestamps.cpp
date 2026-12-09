@@ -2,6 +2,7 @@
 #include "common-whisper.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cfloat>
 #include <string>
 
@@ -39,6 +40,12 @@ int main(int argc, char ** argv) {
     struct whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH);
     wparams.vad            = true;
     wparams.vad_model_path = vad_model_path.c_str();
+
+    wparams.token_timestamps = true;
+
+    if (const char * max_len = std::getenv("MAX_LEN")) {
+        wparams.max_len = std::atoi(max_len);
+    }
 
     wparams.vad_params.threshold               = 0.5f;
     wparams.vad_params.min_speech_duration_ms  = 250;
