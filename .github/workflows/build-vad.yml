@@ -71,4 +71,4 @@ jobs:
       - name: Check VAD segments
         shell: bash
         run: |
-          cmake --build build --target check-vad-segments-6.3.0
+          cmake --build build --target check-vad-segments

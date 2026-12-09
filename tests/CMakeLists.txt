@@ -164,24 +164,21 @@ if (Python3_Interpreter_FOUND AND Python3_VERSION VERSION_LESS "3.13" AND NOT CM
             DEPENDS test-vad-probs
             USES_TERMINAL
             VERBATIM)
-
-        # Segmentation is independent of model weights. Use the corrected 6.3.0
-        # algorithm for all models as 6.2.0 loses speech at forced duration splits.
-        # (https://github.com/snakers4/silero-vad/pull/813)
-        add_custom_target(check-vad-segments-${VERSION}
-            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/run-vad-probs.py"
-                --venv "${CMAKE_CURRENT_BINARY_DIR}/venvs/silero-6.3.0"
-                --version "6.3"
-                --check segments
-                --runner $<TARGET_FILE:test-vad-segments>
-                --model "${PROJECT_SOURCE_DIR}/models/for-tests-silero-v${VERSION}-ggml.bin"
-            DEPENDS test-vad-segments
-            USES_TERMINAL
-            VERBATIM)
     endfunction()
 
     add_silero_probability_check(6.2.0 6.2.0)
     add_silero_probability_check(6.3.0 6.3)
+
+    add_custom_target(check-vad-segments
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/run-vad-probs.py"
+            --venv "${CMAKE_CURRENT_BINARY_DIR}/venvs/silero-6.3.0"
+            --version "6.3"
+            --check segments
+            --runner $<TARGET_FILE:test-vad-segments>
+            --model "${PROJECT_SOURCE_DIR}/models/for-tests-silero-v6.3.0-ggml.bin"
+        DEPENDS test-vad-segments
+        USES_TERMINAL
+        VERBATIM)
 elseif (NOT CMAKE_CROSSCOMPILING)
     message(STATUS "Silero probability checks require Python 3.9-3.12. Set with Python3_EXECUTABLE")
 endif()
