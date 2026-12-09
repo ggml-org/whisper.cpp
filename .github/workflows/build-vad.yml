@@ -90,8 +90,8 @@ jobs:
       - name: Build
         shell: bash
         run: |
-          cmake -B build -DGGML_CUDA=ON -DGGML_NATIVE=OFF
-          cmake --build build --config Release
+          cmake -B build -DGGML_CUDA=ON -DGGML_NATIVE=ON -DCMAKE_CUDA_ARCHITECTURES=native
+          cmake --build build --config Release -j $(nproc)
 
       - name: Download whisper model
         shell: bash
