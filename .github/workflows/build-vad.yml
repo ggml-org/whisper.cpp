@@ -92,6 +92,7 @@ jobs:
         run: |
           cmake -B build -DGGML_CUDA=ON -DGGML_NATIVE=ON -DCMAKE_CUDA_ARCHITECTURES=native
           cmake --build build --config Release -j $(nproc)
+          cmake --build build --config Release -j $(nproc) --target test-vad-timestamps-6.2.0 --target test-vad-timestamps-6.3.0
 
       - name: Download whisper model
         shell: bash
