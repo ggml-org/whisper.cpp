@@ -91,7 +91,6 @@ jobs:
         shell: bash
         run: |
           cmake -B build -DGGML_CUDA=ON -DGGML_NATIVE=ON -DCMAKE_CUDA_ARCHITECTURES=native
-          cmake --build build --config Release -j $(nproc)
           cmake --build build --config Release -j $(nproc) --target test-vad-timestamps-6.2.0 --target test-vad-timestamps-6.3.0
 
       - name: Download whisper model
@@ -110,5 +109,5 @@ jobs:
         shell: bash
         run: |
           for version in 6.2.0 6.3.0; do
-            MAX_LEN=11 ./build/tests/test-vad-timestamps-$version samples/gb1.wav
+            MAX_LEN=11 ./build/bin/test-vad-timestamps-$version samples/gb1.wav
           done
