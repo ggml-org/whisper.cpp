@@ -8082,17 +8082,7 @@ int64_t whisper_full_get_segment_t1_from_state(struct whisper_state * state, int
     if (!state->has_vad_segments || state->vad_segments.empty()) {
         return state->result_all[i_segment].t1;
     }
-
-    int64_t orig_t1 = whisper_map_token_time_segment_aware(state->result_all[i_segment].t1, state->vad_segments);
-    int64_t orig_t0 = whisper_full_get_segment_t0_from_state(state, i_segment);
-
-    // Ensure minimum duration to prevent zero-length segments
-    const int64_t min_duration = 10; // 10ms minimum
-    if (orig_t1 - orig_t0 < min_duration) {
-        orig_t1 = orig_t0 + min_duration;
-    }
-
-    return orig_t1;
+    return whisper_map_token_time_segment_aware(state->result_all[i_segment].t1, state->vad_segments);
 }
 
 

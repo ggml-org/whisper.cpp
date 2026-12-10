@@ -67,7 +67,7 @@ int main(int argc, char ** argv) {
     for (int i = 0; i < n_segments; ++i) {
         const int64_t seg_t0 = whisper_full_get_segment_t0(wctx, i);
         const int64_t seg_t1 = whisper_full_get_segment_t1(wctx, i);
-        assert(seg_t1 > seg_t0);
+        assert(seg_t1 >= seg_t0); // zero-duration possible when boundaries snap to same original point
         assert(seg_t0 >= prev_seg_t1);
         prev_seg_t1 = seg_t1;
 
