@@ -102,7 +102,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p samples
-          wget -q -O samples/gb1.ogg https://upload.wikimedia.org/wikipedia/commons/1/1f/George_W_Bush_Columbia_FINAL.ogg
+          curl -L -o samples/gb1.ogg https://upload.wikimedia.org/wikipedia/commons/1/1f/George_W_Bush_Columbia_FINAL.ogg
           ffmpeg -i samples/gb1.ogg -ar 16000 -ac 1 -c:a pcm_s16le samples/gb1.wav
 
       - name: Check VAD timestamps
