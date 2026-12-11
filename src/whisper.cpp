@@ -808,11 +808,6 @@ struct whisper_aheads_masks {
     ggml_backend_buffer_t buffer = nullptr;
 };
 
-struct vad_time_mapping {
-    int64_t processed_time;  // Time in processed (VAD) audio
-    int64_t original_time;   // Corresponding time in original audio
-};
-
 struct whisper_state {
     int64_t t_sample_us = 0;
     int64_t t_encode_us = 0;
@@ -918,8 +913,6 @@ struct whisper_state {
     };
     std::vector<vad_segment_info> vad_segments;
     bool has_vad_segments = false;
-
-    std::vector<vad_time_mapping> vad_mapping_table;
 };
 
 struct whisper_context {
@@ -4579,6 +4572,7 @@ struct whisper_vad_context {
     int     n_window;
     int     n_context;
     int     n_threads;
+    int     n_samples = 0; // Original audio length for the current probability buffer.
 
     std::vector<ggml_backend_t> backends;
     ggml_backend_buffer_t       buffer = nullptr;
@@ -4591,6 +4585,7 @@ struct whisper_vad_context {
     struct ggml_tensor * h_state;
     struct ggml_tensor * c_state;
     std::vector<float>   probs;
+    std::vector<float>   context;
 };
 
 struct whisper_vad_context_params whisper_vad_default_context_params(void) {
@@ -4686,7 +4681,7 @@ static ggml_backend_buffer_type_t select_weight_buft(const whisper_vad_hparams &
 static ggml_tensor * whisper_vad_build_stft_layer(ggml_context * ctx0,
         const whisper_vad_model & model, ggml_tensor * cur) {
     // Apply reflective padding to the input tensor
-    ggml_tensor * padded = ggml_pad_reflect_1d(ctx0, cur, 64, 64);
+    ggml_tensor * padded = ggml_pad_reflect_1d(ctx0, cur, 0, 64);
 
     struct ggml_tensor * stft = ggml_conv_1d(ctx0, model.stft_forward_basis, padded, model.hparams.lstm_input_size, 0, 1);
 
@@ -4789,7 +4784,7 @@ static struct ggml_cgraph * whisper_vad_build_graph(whisper_vad_context & vctx) 
 
     ggml_cgraph * gf = ggml_new_graph(ctx0);
 
-    struct ggml_tensor * frame = ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, vctx.n_window, 1);
+    struct ggml_tensor * frame = ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, vctx.n_context + vctx.n_window, 1);
     ggml_set_name(frame, "frame");
     ggml_set_input(frame);
 
@@ -5267,6 +5262,7 @@ struct whisper_vad_context * whisper_vad_init_with_params(
 
 void whisper_vad_reset_state(whisper_vad_context * vctx) {
     ggml_backend_buffer_clear(vctx->buffer, 0);
+    vctx->context.assign(vctx->n_context, 0.0f);
 }
 
 bool whisper_vad_detect_speech_no_reset(
@@ -5282,9 +5278,13 @@ bool whisper_vad_detect_speech_no_reset(
     WHISPER_LOG_INFO("%s: n_chunks: %d\n", __func__, n_chunks);
 
     vctx->probs.resize(n_chunks);
+    vctx->n_samples = n_samples;
     WHISPER_LOG_INFO("%s: props size: %u\n", __func__, n_chunks);
 
-    std::vector<float> window(vctx->n_window, 0.0f);
+    if (vctx->context.empty()) {
+        vctx->context.assign(vctx->n_context, 0.0f);
+    }
+    std::vector<float> window(vctx->n_context + vctx->n_window, 0.0f);
 
     auto & sched = vctx->sched.sched;
 
@@ -5307,23 +5307,10 @@ bool whisper_vad_detect_speech_no_reset(
 
         const int chunk_len = idx_end - idx_start;
 
-        if (chunk_len < vctx->n_window) {
-            WHISPER_LOG_INFO("%s: chunk_len: %d < n_window: %d\n", __func__, chunk_len, vctx->n_window);
-            std::vector<float> partial_chunk(vctx->n_window, 0.0f);
-            std::copy(samples + idx_start, samples + idx_end, partial_chunk.begin());
-
-            // Copy the zero-padded chunk to the window.
-            const int samples_to_copy_max = vctx->n_window;
-            const int samples_to_copy_cur = std::min(samples_to_copy_max, (int)partial_chunk.size());
-            std::copy(partial_chunk.begin(), partial_chunk.begin() + samples_to_copy_cur, window.begin());
-            if (samples_to_copy_cur < samples_to_copy_max) {
-                std::fill(window.begin() + samples_to_copy_cur, window.end(), 0.0f);
-            }
-        } else {
-            // Copy current frame samples to the window.
-            const int samples_to_copy = std::min(idx_end - idx_start, vctx->n_window);
-            std::copy(samples + idx_start, samples + idx_start + samples_to_copy, window.begin());
-        }
+        // Prepend the previous tail and zero-pad the final partial frame.
+        std::copy(vctx->context.begin(), vctx->context.end(), window.begin());
+        std::copy(samples + idx_start, samples + idx_end, window.begin() + vctx->n_context);
+        std::fill(window.begin() + vctx->n_context + chunk_len, window.end(), 0.0f);
 
         // Set the frame tensor data with the samples.
         ggml_backend_tensor_set(frame, window.data(), 0, ggml_nelements(frame) * sizeof(float));
@@ -5336,6 +5323,8 @@ bool whisper_vad_detect_speech_no_reset(
 
         // Get the probability for this chunk.
         ggml_backend_tensor_get(prob, &vctx->probs[i], 0, sizeof(float));
+
+        std::copy(window.end() - vctx->n_context, window.end(), vctx->context.begin());
 
         //WHISPER_LOG_DEBUG("chunk %d: p = %7.3f\n", i, probs[i]);
     }
@@ -5391,7 +5380,7 @@ struct whisper_vad_segments * whisper_vad_segments_from_probs(
     int     n_window                = vctx->n_window;
     int     sample_rate             = WHISPER_SAMPLE_RATE;
     int     min_silence_samples     = sample_rate * min_silence_duration_ms / 1000;
-    int     audio_length_samples    = n_probs * n_window;
+    int     audio_length_samples    = vctx->n_samples;
 
     // Min number of samples to be considered valid speech.
     int     min_speech_samples      = sample_rate * min_speech_duration_ms / 1000;
@@ -5403,7 +5392,7 @@ struct whisper_vad_segments * whisper_vad_segments_from_probs(
     if (max_speech_duration_s > 100000.0f) {
         max_speech_samples = INT_MAX / 2;
     } else {
-        int64_t temp = (int64_t)sample_rate * (int64_t)(max_speech_duration_s) - n_window - 2 * speech_pad_samples;
+        int64_t temp = (int64_t)(sample_rate * (double)max_speech_duration_s) - n_window - 2 * speech_pad_samples;
         max_speech_samples = (temp > INT_MAX) ? INT_MAX / 2 : (int)temp;
         if (max_speech_samples < 0) {
             max_speech_samples = INT_MAX / 2;
@@ -5473,9 +5462,16 @@ struct whisper_vad_segments * whisper_vad_segments_from_probs(
             } else {
                 speeches.push_back({ curr_speech_start, curr_sample });
 
+                if (temp_end || curr_prob < neg_threshold) {
+                    // cut inside a pause (wait for speech to return)
+                    is_speech_segment = false;
+                    has_curr_speech = false;
+                } else {
+                    // speech continues.
+                    curr_speech_start = curr_sample;
+                    has_curr_speech = true;
+                }
                 prev_end = next_start = temp_end = 0;
-                is_speech_segment = false;
-                has_curr_speech = false;
                 continue;
             }
         }
@@ -5511,27 +5507,6 @@ struct whisper_vad_segments * whisper_vad_segments_from_probs(
     // Handle the case if we're still in a speech segment at the end
     if (has_curr_speech && (audio_length_samples - curr_speech_start) > min_speech_samples) {
         speeches.push_back({ curr_speech_start, audio_length_samples });
-    }
-
-    // Merge adjacent segments with small gaps in between (post-processing)
-    if (speeches.size() > 1) {
-        int merged_count = 0;
-        for (int i = 0; i < (int) speeches.size() - 1; i++) {
-            // Define maximum gap allowed for merging (e.g., 200ms converted to samples)
-            int max_merge_gap_samples = sample_rate * 200 / 1000;
-
-            // If the gap between this segment and the next is small enough
-            if (speeches[i+1].start - speeches[i].end < max_merge_gap_samples) {
-                // Merge by extending current segment to the end of next segment
-                speeches[i].end = speeches[i+1].end;
-                speeches.erase(speeches.begin() + i + 1);
-
-                i--;
-                merged_count++;
-            }
-        }
-        WHISPER_LOG_INFO("%s: Merged %d adjacent segments, now have %d segments\n",
-                         __func__, merged_count, (int) speeches.size());
     }
 
     // Double-check for minimum speech duration
@@ -6806,7 +6781,6 @@ static void whisper_sequence_score(
 
 static void whisper_state_clear_vad(struct whisper_state * state) {
     state->vad_segments.clear();
-    state->vad_mapping_table.clear();
     state->has_vad_segments = false;
 }
 
@@ -6846,10 +6820,6 @@ static bool whisper_vad(
         state->has_vad_segments = true;
         ctx->state->vad_segments.clear();
         ctx->state->vad_segments.reserve(vad_segments->data.size());
-
-        // Initialize the time mapping table
-        state->vad_mapping_table.clear();
-        state->vad_mapping_table.reserve(vad_segments->data.size() * 4);
 
         WHISPER_LOG_INFO("%s: detected %d speech segments\n", __func__, (int)vad_segments->data.size());
         float overlap_seconds = vad_params.samples_overlap;
@@ -6909,13 +6879,6 @@ static bool whisper_vad(
                 segment.vad_start = samples_to_cs(offset);
                 segment.vad_end   = samples_to_cs(offset + original_segment_length);
 
-                // Add segment boundaries to mapping table
-                vad_time_mapping start_mapping = {segment.vad_start, segment.orig_start};
-                vad_time_mapping end_mapping = {segment.vad_end, segment.orig_end};
-
-                state->vad_mapping_table.push_back(start_mapping);
-                state->vad_mapping_table.push_back(end_mapping);
-
                 WHISPER_LOG_INFO("%s: vad_segment_info: orig_start: %.2f, orig_end: %.2f, vad_start: %.2f, vad_end: %.2f\n",
                     __func__, segment.orig_start/100.0, segment.orig_end/100.0, segment.vad_start/100.0, segment.vad_end/100.0);
                 ctx->state->vad_segments.push_back(segment);
@@ -6926,41 +6889,12 @@ static bool whisper_vad(
 
                 // Add silence after this segment (except after the last segment)
                 if (i < (int)vad_segments->data.size() - 1) {
-                    // Calculate the start and end time of the silence gap in processed audio
-                    int64_t silence_start_vad = samples_to_cs(offset);
-                    int64_t silence_end_vad = samples_to_cs(offset + silence_samples);
-                    // Calculate the corresponding original times
-                    int64_t orig_silence_start = segment.orig_end;
-                    int64_t orig_silence_end = vad_segments->data[i+1].start;
-
-                    // Add mapping points for silence boundaries
-                    state->vad_mapping_table.push_back({silence_start_vad, orig_silence_start});
-                    state->vad_mapping_table.push_back({silence_end_vad, orig_silence_end});
-
                     // Fill with zeros (silence)
                     memset(filtered_samples.data() + offset, 0, silence_samples * sizeof(float));
                     offset += silence_samples;
                 }
             }
         }
-
-        // Sort the mapping table by processed time
-        std::sort(state->vad_mapping_table.begin(), state->vad_mapping_table.end(),
-            [](const vad_time_mapping& a, const vad_time_mapping& b) {
-                return a.processed_time < b.processed_time;
-        });
-
-        // Remove any duplicate processed times to ensure monotonicity which is
-        // needed for binary search and interpolation later.
-        if (!state->vad_mapping_table.empty()) {
-            auto last = std::unique(state->vad_mapping_table.begin(), state->vad_mapping_table.end(),
-                [](const vad_time_mapping& a, const vad_time_mapping& b) {
-                    return a.processed_time == b.processed_time;
-                });
-            state->vad_mapping_table.erase(last, state->vad_mapping_table.end());
-        }
-
-        WHISPER_LOG_INFO("%s: Created time mapping table with %d points\n", __func__, (int)state->vad_mapping_table.size());
 
         filtered_n_samples = offset;
         WHISPER_LOG_INFO("%s: Reduced audio from %d to %d samples (%.1f%% reduction)\n",
@@ -8136,84 +8070,26 @@ int whisper_full_lang_id(struct whisper_context * ctx) {
     return ctx->state->lang_id;
 }
 
-static int64_t map_processed_to_original_time(int64_t processed_time, const std::vector<vad_time_mapping> & mapping_table) {
-    if (mapping_table.empty()) {
-        return processed_time;
-    }
 
-    if (processed_time <= mapping_table.front().processed_time) {
-        return mapping_table.front().original_time; // Before first mapping point
-    }
-
-    if (processed_time >= mapping_table.back().processed_time) {
-        return mapping_table.back().original_time; // After last mapping point
-    }
-
-    // Binary search over the time map that finds the first entry that has a
-    // processed time greater than or equal to the current processed time.
-    auto upper = std::lower_bound(mapping_table.begin(), mapping_table.end(), processed_time,
-        [](const vad_time_mapping & entry, int64_t time) {
-            return entry.processed_time < time;
-        }
-    );
-
-    // If exact match found
-    if (upper->processed_time == processed_time) {
-        return upper->original_time;
-    }
-
-    // Need to interpolate between two points
-    auto lower = upper - 1;
-
-    int64_t processed_diff = upper->processed_time - lower->processed_time;
-    int64_t original_diff = upper->original_time - lower->original_time;
-    int64_t offset = processed_time - lower->processed_time;
-
-    if (processed_diff == 0) {
-        return lower->original_time;
-    }
-
-    // Perform linear interpolation
-    return lower->original_time + (offset * original_diff) / processed_diff;
-}
+static int64_t whisper_map_token_time_segment_aware(
+        int64_t t,
+        const std::vector<whisper_state::vad_segment_info> & segs);
 
 // Function to get the starting timestamp of a segment
 int64_t whisper_full_get_segment_t0_from_state(struct whisper_state * state, int i_segment) {
-    // If VAD wasn't used, return the original timestamp
-    if (!state->has_vad_segments || state->vad_mapping_table.empty()) {
+    if (!state->has_vad_segments || state->vad_segments.empty()) {
         return state->result_all[i_segment].t0;
     }
 
-    // Get the processed timestamp
-    int64_t t0 = state->result_all[i_segment].t0;
-
-    // Map to original time using the mapping table
-    return map_processed_to_original_time(t0, state->vad_mapping_table);
+    return whisper_map_token_time_segment_aware(state->result_all[i_segment].t0, state->vad_segments);
 }
 
 // Function to get the ending timestamp of a segment
 int64_t whisper_full_get_segment_t1_from_state(struct whisper_state * state, int i_segment) {
-    // If VAD wasn't used, return the original timestamp
-    if (!state->has_vad_segments || state->vad_mapping_table.empty()) {
+    if (!state->has_vad_segments || state->vad_segments.empty()) {
         return state->result_all[i_segment].t1;
     }
-
-    // Get the processed timestamp
-    int64_t t1 = state->result_all[i_segment].t1;
-
-    // Map to original time using the mapping table
-    int64_t orig_t1 = map_processed_to_original_time(t1, state->vad_mapping_table);
-
-    // Get the corresponding t0 for this segment
-    int64_t orig_t0 = whisper_full_get_segment_t0_from_state(state, i_segment);
-
-    // Ensure minimum duration to prevent zero-length segments
-    const int64_t min_duration = 10; // 10ms minimum
-    if (orig_t1 - orig_t0 < min_duration) {
-        orig_t1 = orig_t0 + min_duration;
-    }
-
-    return orig_t1;
+    return whisper_map_token_time_segment_aware(state->result_all[i_segment].t1, state->vad_segments);
 }
 
 

@@ -66,5 +66,7 @@ local.properties
 .log
 .exe
 
+tests/__pycache__/
+
 # AGENTS
 .pi/SYSTEM.md

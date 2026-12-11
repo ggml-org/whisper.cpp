@@ -10,7 +10,8 @@ on:
             '**/*.h',
             '**/*.hpp',
             '**/*.c',
-            '**/*.cpp']
+            '**/*.cpp',
+            'tests/**/*.py']
 
   pull_request:
     types: [opened, synchronize, reopened]
@@ -20,6 +21,7 @@ on:
             '**/*.hpp',
             '**/*.c',
             '**/*.cpp',
+            'tests/**/*.py',
             '!bindings/ruby/**',
             '!bindings/go/**',
             '!examples/addon.node/**']
@@ -43,13 +45,69 @@ jobs:
           evict-old-files: 1d
           save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Build
         shell: bash
         run: |
-          cmake -B build -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DGGML_NATIVE=OFF
+          cmake -B build -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DGGML_NATIVE=OFF -DPython3_EXECUTABLE=$(which python3)
           cmake --build build --config Release
 
       - name: Test
         shell: bash
         run: |
-          ctest -R ^test-vad$ --test-dir build --output-on-failure -VV
+          ctest -R '^test-vad-[0-9]' --test-dir build --output-on-failure -VV
+
+      - name: Check VAD probabilities
+        shell: bash
+        run: |
+          for version in 6.2.0 6.3.0; do
+            cmake --build build --target check-vad-probs-$version
+          done
+
+      - name: Check VAD segments
+        shell: bash
+        run: |
+          cmake --build build --target check-vad-segments
+
+  vad-timestamps:
+    runs-on: [self-hosted, Linux, gb10, perf]
+    container: "nvidia/cuda:13.4.3-devel-ubuntu26.04"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          apt-get update
+          apt-get install -y build-essential cmake wget curl ffmpeg
+
+      - name: Build
+        shell: bash
+        run: |
+          cmake -B build -DGGML_CUDA=ON -DGGML_NATIVE=ON -DCMAKE_CUDA_ARCHITECTURES=native
+          cmake --build build --config Release -j $(nproc) --target test-vad-timestamps-6.2.0 --target test-vad-timestamps-6.3.0
+
+      - name: Download whisper model
+        shell: bash
+        run: |
+          bash models/download-ggml-model.sh base.en models
+
+      - name: Download samples
+        shell: bash
+        run: |
+          mkdir -p samples
+          curl --fail --location --show-error -o samples/gb1.ogg https://upload.wikimedia.org/wikipedia/commons/1/1f/George_W_Bush_Columbia_FINAL.ogg
+          ffmpeg -i samples/gb1.ogg -ar 16000 -ac 1 -c:a pcm_s16le samples/gb1.wav
+
+      - name: Check VAD timestamps
+        shell: bash
+        run: |
+          for version in 6.2.0 6.3.0; do
+            MAX_LEN=11 ./build/bin/test-vad-timestamps-$version samples/gb1.wav
+          done

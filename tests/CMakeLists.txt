@@ -140,28 +140,83 @@ target_compile_definitions(${LANG_DETECT_ABORT_TEST} PRIVATE
 add_test(NAME ${LANG_DETECT_ABORT_TEST} COMMAND ${LANG_DETECT_ABORT_TEST})
 set_tests_properties(${LANG_DETECT_ABORT_TEST} PROPERTIES LABELS "tiny;gh")
 
-# VAD test tests VAD in isolation
-set(VAD_TEST test-vad)
-add_executable(${VAD_TEST} ${VAD_TEST}.cpp)
-target_include_directories(${VAD_TEST} PRIVATE ../include ../ggml/include ../examples)
-target_link_libraries(${VAD_TEST} PRIVATE common)
-target_compile_definitions(${VAD_TEST} PRIVATE
-    VAD_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/for-tests-silero-v6.2.0-ggml.bin"
-    SAMPLE_PATH="${PROJECT_SOURCE_DIR}/samples/jfk.wav")
-add_test(NAME ${VAD_TEST} COMMAND ${VAD_TEST})
-set_tests_properties(${VAD_TEST} PROPERTIES LABELS "unit")
+# Probability runner for tests/compare-vad-probs.py (not an actual test).
+add_executable(test-vad-probs test-vad-probs.cpp)
+target_include_directories(test-vad-probs PRIVATE ../include ../ggml/include ../examples)
+target_link_libraries(test-vad-probs PRIVATE common)
 
-# VAD test full uses whisper_full with VAD enabled
-set(VAD_TEST test-vad-full)
-add_executable(${VAD_TEST} ${VAD_TEST}.cpp)
-target_include_directories(${VAD_TEST} PRIVATE ../include ../ggml/include ../examples)
-target_link_libraries(${VAD_TEST} PRIVATE common)
-target_compile_definitions(${VAD_TEST} PRIVATE
-    WHISPER_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/ggml-base.en.bin"
-    VAD_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/for-tests-silero-v6.2.0-ggml.bin"
-    SAMPLE_PATH="${PROJECT_SOURCE_DIR}/samples/jfk.wav")
-add_test(NAME ${VAD_TEST} COMMAND ${VAD_TEST})
-set_tests_properties(${VAD_TEST} PROPERTIES LABELS "base;en")
+add_executable(test-vad-segments test-vad-segments.cpp)
+target_include_directories(test-vad-segments PRIVATE ../include ../ggml/include)
+target_link_libraries(test-vad-segments PRIVATE whisper)
+
+# Optional reference checks: dependencies are installed only when a check is run.
+find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+if (Python3_Interpreter_FOUND AND Python3_VERSION VERSION_LESS "3.13" AND NOT CMAKE_CROSSCOMPILING)
+    function(add_silero_probability_check VERSION PACKAGE_VERSION)
+        add_custom_target(check-vad-probs-${VERSION}
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/run-vad-probs.py"
+                --venv "${CMAKE_CURRENT_BINARY_DIR}/venvs/silero-${VERSION}"
+                --version "${PACKAGE_VERSION}"
+                --runner $<TARGET_FILE:test-vad-probs>
+                --model "${PROJECT_SOURCE_DIR}/models/for-tests-silero-v${VERSION}-ggml.bin"
+                --atol 0.005
+                "${PROJECT_SOURCE_DIR}/samples/jfk.wav"
+            DEPENDS test-vad-probs
+            USES_TERMINAL
+            VERBATIM)
+    endfunction()
+
+    add_silero_probability_check(6.2.0 6.2.0)
+    add_silero_probability_check(6.3.0 6.3)
+
+    add_custom_target(check-vad-segments
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/run-vad-probs.py"
+            --venv "${CMAKE_CURRENT_BINARY_DIR}/venvs/silero-6.3.0"
+            --version "6.3"
+            --check segments
+            --runner $<TARGET_FILE:test-vad-segments>
+            --model "${PROJECT_SOURCE_DIR}/models/for-tests-silero-v6.3.0-ggml.bin"
+        DEPENDS test-vad-segments
+        USES_TERMINAL
+        VERBATIM)
+elseif (NOT CMAKE_CROSSCOMPILING)
+    message(STATUS "Silero probability checks require Python 3.9-3.12. Set with Python3_EXECUTABLE")
+endif()
+
+# Build both model versions through the existing target names.
+add_custom_target(test-vad)
+add_custom_target(test-vad-full)
+
+function(add_silero_tests VERSION)
+    foreach(TEST_SOURCE test-vad test-vad-full)
+        set(TEST_TARGET ${TEST_SOURCE}-${VERSION})
+        add_executable(${TEST_TARGET} ${TEST_SOURCE}.cpp)
+        target_include_directories(${TEST_TARGET} PRIVATE ../include ../ggml/include ../examples)
+        target_link_libraries(${TEST_TARGET} PRIVATE common)
+        target_compile_definitions(${TEST_TARGET} PRIVATE
+            VAD_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/for-tests-silero-v${VERSION}-ggml.bin"
+            SAMPLE_PATH="${PROJECT_SOURCE_DIR}/samples/jfk.wav")
+        add_test(NAME ${TEST_TARGET} COMMAND ${TEST_TARGET})
+        add_dependencies(${TEST_SOURCE} ${TEST_TARGET})
+    endforeach()
+
+    set_tests_properties(test-vad-${VERSION} PROPERTIES LABELS "unit")
+
+    target_compile_definitions(test-vad-full-${VERSION} PRIVATE
+        WHISPER_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/ggml-base.en.bin")
+    set_tests_properties(test-vad-full-${VERSION} PROPERTIES LABELS "base;en")
+
+    set(TIMESTAMPS_TARGET test-vad-timestamps-${VERSION})
+    add_executable(${TIMESTAMPS_TARGET} test-vad-timestamps.cpp)
+    target_include_directories(${TIMESTAMPS_TARGET} PRIVATE ../include ../ggml/include ../examples)
+    target_link_libraries(${TIMESTAMPS_TARGET} PRIVATE common)
+    target_compile_definitions(${TIMESTAMPS_TARGET} PRIVATE
+        VAD_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/for-tests-silero-v${VERSION}-ggml.bin"
+        WHISPER_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/ggml-base.en.bin")
+endfunction()
+
+add_silero_tests(6.2.0)
+add_silero_tests(6.3.0)
 
 # Parakeet model loading test
 set(PARAKEET_TEST test-parakeet)
