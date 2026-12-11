@@ -110,6 +110,11 @@ bool ggml_common_quantize_0(
             break;
         }
 
+        if (n_dims < 0 || n_dims > 4) {
+            fprintf(stderr, "%s: invalid n_dims %d in model file (expected 0 <= n_dims <= 4)\n", __func__, n_dims);
+            return false;
+        }
+
         int32_t nelements = 1;
         int32_t ne[4] = { 1, 1, 1, 1 };
         for (int i = 0; i < n_dims; ++i) {
