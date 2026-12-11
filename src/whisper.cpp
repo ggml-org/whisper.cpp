@@ -34,6 +34,8 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <limits>
+#include <array>
 #include <random>
 #include <regex>
 #include <set>
@@ -6699,6 +6701,44 @@ static whisper_token_data whisper_sample_token(
     return result;
 }
 
+// Inverse-CDF sampling for a handful of draws, with the arithmetic of std::discrete_distribution:
+// the uniforms come from std::generate_canonical, the CDF is a running double sum of p[i] / total,
+// and a draw takes the first entry whose CDF is >= u (the last entry otherwise).
+static bool whisper_small_cdf(const std::vector<float> & p, std::mt19937 & rng, int k, std::array<int, 8> & ids) {
+    if (k < 1 || k > int(ids.size()) || p.size() < 2) {
+        return false;
+    }
+    double total = 0.0;
+    for (float weight : p) {
+        total += double(weight);
+    }
+    if (!(total > 0.0) || !std::isfinite(total)) {
+        return false;
+    }
+    std::array<std::pair<double, int>, 8> picks;
+    for (int j = 0; j < k; ++j) {
+        const auto u = std::generate_canonical<double, std::numeric_limits<double>::digits>(rng);
+        int pos = j;
+        while (pos > 0 && u < picks[pos - 1].first) {
+            picks[pos] = picks[pos - 1];
+            --pos;
+        }
+        picks[pos] = {u, j};
+    }
+    int next = 0;
+    double mass = 0.0;
+    for (size_t i = 0; i + 1 < p.size() && next < k; ++i) {
+        mass += double(p[i]) / total;
+        while (next < k && picks[next].first <= mass) {
+            ids[picks[next++].second] = int(i);
+        }
+    }
+    while (next < k) {
+        ids[picks[next++].second] = int(p.size() - 1);
+    }
+    return true;
+}
+
 static std::vector<whisper_token_data> whisper_sample_token_topk(
             whisper_context & ctx,
             whisper_decoder & decoder,
@@ -6738,10 +6778,15 @@ static std::vector<whisper_token_data> whisper_sample_token_topk(
         ptsum = sum_ts;
     }
 
-    std::discrete_distribution<> dist(probs.begin(), probs.end());
+    std::array<int, 8> ids;
+    const bool streamed = whisper_small_cdf(probs, decoder.rng, k, ids);
+    std::discrete_distribution<> dist;
+    if (!streamed) {
+        dist = std::discrete_distribution<>(probs.begin(), probs.end());
+    }
 
     for (int i = 0; i < k; ++i) {
-        const auto id = dist(decoder.rng);
+        const auto id = streamed ? ids[i] : dist(decoder.rng);
         //printf("XXX %d %d %f %f %f %f\n", id, tid, probs[id], logprobs[id], pt, ptsum);
 
         result.push_back({ id, tid, probs[id], logprobs[id], pt, ptsum, -1, -1, -1, 0.0f, -1, });
