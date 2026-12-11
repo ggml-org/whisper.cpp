@@ -2613,14 +2613,18 @@ static struct ggml_cgraph * whisper_build_graph_decoder(
                         Qcur,
                         layer.attn_q_b);
 
-            Qcur = ggml_scale(ctx0, Qcur, KQscale);
+            if (!wctx.params.flash_attn) {
+                Qcur = ggml_scale(ctx0, Qcur, KQscale);
+            }
 
             // note: no bias for Key
             struct ggml_tensor * Kcur = ggml_mul_mat(ctx0,
                     layer.attn_k_w,
                     cur);
 
-            Kcur = ggml_scale(ctx0, Kcur, KQscale);
+            if (!wctx.params.flash_attn) {
+                Kcur = ggml_scale(ctx0, Kcur, KQscale);
+            }
 
             // store key and value to memory
             {
@@ -2678,7 +2682,7 @@ static struct ggml_cgraph * whisper_build_graph_decoder(
                             ggml_element_size(kv_self.v)*n_state_head,
                             ggml_element_size(kv_self.v)*n_state*n_ctx*il);
 
-                cur = ggml_flash_attn_ext(ctx0, Q, K, V, KQ_mask_f16, 1.0f, 0.0f, 0.0f);
+                cur = ggml_flash_attn_ext(ctx0, Q, K, V, KQ_mask_f16, KQscale * KQscale, 0.0f, 0.0f);
 
                 cur = ggml_reshape_2d(ctx0, cur, n_state, n_tokens);
             } else {
