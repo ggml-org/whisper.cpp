@@ -88,6 +88,7 @@ option(WHISPER_ALL_WARNINGS_3RD_PARTY "whisper: enable all compiler warnings in 
 option(WHISPER_FATAL_WARNINGS   "whisper: enable -Werror flag"                    OFF)
 option(WHISPER_USE_SYSTEM_GGML  "whisper: use system-installed GGML library"      OFF)
 option(WHISPER_USE_SYSTEM_LLAMA "whisper: use system-installed llama.cpp library" OFF)
+option(WHISPER_BUILD_TALK_LLAMA "whisper: build the talk-llama example"           ON)
 
 if (WHISPER_USE_SYSTEM_LLAMA AND NOT WHISPER_USE_SYSTEM_GGML)
     message(STATUS "WHISPER_USE_SYSTEM_LLAMA=ON: setting WHISPER_USE_SYSTEM_GGML=ON")
