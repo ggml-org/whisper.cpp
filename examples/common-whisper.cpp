@@ -31,6 +31,7 @@
 #include <io.h>
 #endif
 
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 
@@ -224,6 +225,21 @@ int utf8_trailing_bytes_needed(const std::string & s) {
 
     const int have = n - i;
     return have >= expected ? 0 : (expected - have);
+}
+
+std::string get_token_text_utf8(struct whisper_context * ctx, int i_segment, int & i_token, float & p) {
+    std::string text = whisper_full_get_token_text(ctx, i_segment, i_token);
+    p = whisper_full_get_token_p(ctx, i_segment, i_token);
+
+    const int n_tokens = whisper_full_n_tokens(ctx, i_segment);
+    while (i_token + 1 < n_tokens && utf8_trailing_bytes_needed(text) > 0 &&
+           whisper_full_get_token_id(ctx, i_segment, i_token + 1) < whisper_token_eot(ctx)) {
+        ++i_token;
+        text += whisper_full_get_token_text(ctx, i_segment, i_token);
+        p = std::min(p, whisper_full_get_token_p(ctx, i_segment, i_token));
+    }
+
+    return text;
 }
 
 bool speak_with_file(const std::string & command, const std::string & text, const std::string & path, int voice_id) {

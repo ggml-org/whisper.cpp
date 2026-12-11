@@ -401,8 +401,8 @@ static void whisper_print_segment_callback(struct whisper_context * ctx, struct 
                     }
                 }
 
-                const char * text = whisper_full_get_token_text(ctx, i, j);
-                const float  p    = whisper_full_get_token_p   (ctx, i, j);
+                float p = 0.0f;
+                const std::string text = get_token_text_utf8(ctx, i, j, p);
 
                 const int n_colors = (int) k_colors.size();
                 int raw_col = (int) (std::pow(p, 3)*float(n_colors));
@@ -410,7 +410,7 @@ static void whisper_print_segment_callback(struct whisper_context * ctx, struct 
                 if (raw_col > n_colors - 1) raw_col = n_colors - 1;
                 const int col = raw_col;
 
-                printf("%s%s%s%s", speaker.c_str(), k_colors[col].c_str(), text, "\033[0m");
+                printf("%s%s%s%s", speaker.c_str(), k_colors[col].c_str(), text.c_str(), "\033[0m");
             }
         } else if (params.print_confidence) {
             for (int j = 0; j < whisper_full_n_tokens(ctx, i); ++j) {
@@ -421,8 +421,8 @@ static void whisper_print_segment_callback(struct whisper_context * ctx, struct 
                     }
                 }
 
-                const char * text = whisper_full_get_token_text(ctx, i, j);
-                const float  p    = whisper_full_get_token_p   (ctx, i, j);
+                float p = 0.0f;
+                const std::string text = get_token_text_utf8(ctx, i, j, p);
 
                 int style_idx = 2;     // High confidence - dim
                 if (p < 0.33) {
@@ -430,7 +430,7 @@ static void whisper_print_segment_callback(struct whisper_context * ctx, struct 
                 } else if (p < 0.66) {
                     style_idx = 1;     // Medium confidence - underlined
                 }
-                printf("%s%s%s%s", speaker.c_str(), k_styles[style_idx].c_str(), text, "\033[0m");
+                printf("%s%s%s%s", speaker.c_str(), k_styles[style_idx].c_str(), text.c_str(), "\033[0m");
             }
         } else {
             const char * text = whisper_full_get_segment_text(ctx, i);
