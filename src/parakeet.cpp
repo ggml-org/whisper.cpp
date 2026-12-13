@@ -1112,6 +1112,11 @@ static bool parakeet_model_load(struct parakeet_model_loader * loader, parakeet_
         int32_t n_window = 0;
         read_safe(loader, n_window);
 
+        if (n_window < 0 || n_window > hparams.n_fft) {
+            PARAKEET_LOG_ERROR("%s: invalid window size %d in model file (expected 0 <= n_window <= %d)\n", __func__, n_window, hparams.n_fft);
+            return false;
+        }
+
         wctx.mel_cache.window.resize(n_window);
         loader->read(loader->context, wctx.mel_cache.window.data(), n_window * sizeof(float));
 
