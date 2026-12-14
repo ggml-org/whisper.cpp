@@ -50,6 +50,8 @@ options:
   --request-path PATH,           [       ] Request path for all requests
   --inference-path PATH,         [/inference] Inference path for all requests
   --convert,                     [false  ] Convert audio to WAV, requires ffmpeg on the server
+  --api-key KEY,                 [       ] API key for request authentication
+  --api-key-file FNAME,          [       ] Path to file containing the API key
   -sns,      --suppress-nst      [false  ] suppress non-speech tokens
   -nth N,    --no-speech-thold N [0.60   ] no speech threshold
   -nc,       --no-context        [false  ] do not use previous audio context

@@ -61,6 +61,8 @@ struct server_params
     std::string request_path   = "";
     std::string inference_path = "/inference";
     std::string tmp_dir        = ".";
+    std::string api_key        = "";
+    std::string api_key_file   = "";
 
     int32_t port          = 8080;
     int32_t read_timeout  = 600;
@@ -175,6 +177,8 @@ void whisper_print_usage(int /*argc*/, char ** argv, const whisper_params & para
     fprintf(stderr, "  --inference-path PATH,                 [%-7s] Inference path for all requests\n",                         sparams.inference_path.c_str());
     fprintf(stderr, "  --convert,                             [%-7s] Convert audio to WAV, requires ffmpeg on the server\n",     sparams.ffmpeg_converter ? "true" : "false");
     fprintf(stderr, "  --tmp-dir,                             [%-7s] Temporary directory for ffmpeg transcoded files\n",         sparams.tmp_dir.c_str());
+    fprintf(stderr, "  --api-key KEY,                         [%-7s] API key for request authentication\n",                      sparams.api_key.c_str());
+    fprintf(stderr, "  --api-key-file FNAME,                  [%-7s] Path to file containing the API key\n",                     sparams.api_key_file.c_str());
     fprintf(stderr, "  -sns,      --suppress-nst              [%-7s] suppress non-speech tokens\n",                              params.suppress_nst ? "true" : "false");
     fprintf(stderr, "  -nth N,    --no-speech-thold N         [%-7.2f] no speech threshold\n",                                   params.no_speech_thold);
     fprintf(stderr, "  -ng,       --no-gpu                    [%-7s] do not use gpu\n",                                          params.use_gpu ? "false" : "true");
@@ -255,6 +259,8 @@ bool whisper_params_parse(int argc, char ** argv, whisper_params & params, serve
         else if (                   arg == "--inference-path")  { sparams.inference_path = argv[++i]; }
         else if (                   arg == "--convert")         { sparams.ffmpeg_converter     = true; }
         else if (                   arg == "--tmp-dir")         { sparams.tmp_dir     = argv[++i]; }
+        else if (                   arg == "--api-key")         { sparams.api_key     = argv[++i]; }
+        else if (                   arg == "--api-key-file")    { sparams.api_key_file = argv[++i]; }
 
         // Voice Activity Detection (VAD)
         else if (                   arg == "--vad")                         { params.vad                         = true; }
@@ -671,6 +677,19 @@ int main(int argc, char ** argv) {
     if (sparams.ffmpeg_converter) {
         check_ffmpeg_availibility();
     }
+
+    if (!sparams.api_key_file.empty()) {
+        std::ifstream kf(sparams.api_key_file);
+        if (!kf) {
+            fprintf(stderr, "error: failed to open api key file '%s'\n", sparams.api_key_file.c_str());
+            return 1;
+        }
+        std::getline(kf, sparams.api_key);
+        if (!sparams.api_key.empty() && sparams.api_key.back() == '\r') {
+            sparams.api_key.pop_back();
+        }
+    }
+
     // whisper init
     struct whisper_context_params cparams = whisper_context_default_params();
 
@@ -825,10 +844,22 @@ int main(int argc, char ** argv) {
         return false;
     });
 
+    auto check_api_key = [&](const Request &req, Response &res) {
+        if (sparams.api_key.empty() || req.get_header_value("Authorization") == "Bearer " + sparams.api_key) {
+            return true;
+        }
+        res.status = 401;
+        res.set_content("{\"error\":{\"message\":\"Invalid API Key\",\"type\":\"authentication_error\",\"code\":401}}", "application/json");
+        return false;
+    };
+
     svr->Options(sparams.request_path + sparams.inference_path, [&](const Request &, Response &){
     });
 
     svr->Post(sparams.request_path + sparams.inference_path, [&](const Request &req, Response &res){
+        if (!check_api_key(req, res)) {
+            return;
+        }
         // acquire whisper model mutex lock
         std::lock_guard<std::mutex> lock(whisper_mutex);
 
@@ -1184,6 +1215,9 @@ int main(int argc, char ** argv) {
         }
     });
     svr->Post(sparams.request_path + "/load", [&](const Request &req, Response &res){
+        if (!check_api_key(req, res)) {
+            return;
+        }
         std::lock_guard<std::mutex> lock(whisper_mutex);
         state.store(SERVER_STATE_LOADING_MODEL);
         if (!req.has_file("model"))
@@ -1254,7 +1288,7 @@ int main(int argc, char ** argv) {
     svr->set_error_handler([](const Request &req, Response &res) {
         if (res.status == 400) {
             res.set_content("Invalid request", "text/plain");
-        } else if (res.status != 500) {
+        } else if (res.status != 401 && res.status != 500) {
             res.set_content("File Not Found (" + req.path + ")", "text/plain");
             res.status = 404;
         }
