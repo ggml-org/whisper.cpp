@@ -6982,6 +6982,11 @@ int whisper_full_with_state(
 
     result_all.clear();
 
+    if (params.offset_ms < 0) {
+        WHISPER_LOG_ERROR("%s: offset_ms must be non-negative (got %d), refusing to read out of bounds\n", __func__, params.offset_ms);
+        return -1;
+    }
+
     if (n_samples > 0) {
         // compute log mel spectrogram
         if (whisper_pcm_to_mel_with_state(ctx, state, samples, n_samples, params.n_threads) != 0) {
