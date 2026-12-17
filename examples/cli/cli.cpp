@@ -225,7 +225,7 @@ static bool whisper_params_parse(int argc, char ** argv, whisper_params & params
         else {
             fprintf(stderr, "error: unknown argument: %s\n", arg.c_str());
             whisper_print_usage(argc, argv, params);
-            exit(0);
+            exit(1);
         }
     }
 
