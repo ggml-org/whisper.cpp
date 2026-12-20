@@ -1,0 +1,68 @@
+name: CI (snapdragon)
+
+on:
+  workflow_dispatch: # allows manual triggering
+  push:
+    branches:
+      - master
+    paths: ['.github/workflows/build-snapdragon.yml',
+            'ggml/include/ggml-hexagon.h',
+            'ggml/src/ggml-hexagon/**',
+            'docs/backend/snapdragon/**',
+            'scripts/snapdragon/**',
+            'cmake/arm64-linux-clang.cmake']
+
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths: ['.github/workflows/build-snapdragon.yml',
+            'ggml/include/ggml-hexagon.h',
+            'ggml/src/ggml-hexagon/**',
+            'docs/backend/snapdragon/**',
+            'scripts/snapdragon/**',
+            'cmake/arm64-linux-clang.cmake']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  android-snapdragon:
+    runs-on: ubuntu-22.04
+    container:
+      image: 'ghcr.io/snapdragon-toolchain/arm64-android:v0.8'
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Clone
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+
+      - name: Build
+        run: |
+          cp docs/backend/snapdragon/CMakeUserPresets.json .
+          cmake --preset arm64-android-snapdragon-release -B build-snapdragon
+          cmake --build build-snapdragon -j $(nproc)
+          cmake --install build-snapdragon --prefix pkg-snapdragon/whisper.cpp
+
+  linux-snapdragon:
+    runs-on: ubuntu-22.04
+    container:
+      image: 'ghcr.io/snapdragon-toolchain/arm64-linux:v0.8'
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Clone
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+
+      - name: Build
+        run: |
+          cp docs/backend/snapdragon/CMakeUserPresets.json .
+          cmake --preset arm64-linux-snapdragon-release -B build-snapdragon
+          cmake --build build-snapdragon -j $(nproc)
+          cmake --install build-snapdragon --prefix pkg-snapdragon/whisper.cpp

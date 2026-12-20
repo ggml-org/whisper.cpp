@@ -51,37 +51,64 @@ The package contains `bin/` (whisper tools) and `lib/` (ggml, whisper and the `l
 On the device, from the package directory (HTP is used by default, `-ng` forces CPU):
 
 ```
-$ LD_LIBRARY_PATH=./lib ADSP_LIBRARY_PATH=./lib ./bin/whisper-cli -m ggml-base.bin -f jfk.wav -t 4
+$ LD_LIBRARY_PATH=./lib ./bin/whisper-cli -m ggml-base-q8_0.bin -f jfk.wav -t 4
 ```
 
-From the host, `scripts/snapdragon/run.py` sets `LD_LIBRARY_PATH` / `ADSP_LIBRARY_PATH` and maps the `--hex-*` options to the
+The `libggml-htp-v*.so` DSP skel is loaded from the directory of `libggml-hexagon.so`, `ADSP_LIBRARY_PATH` is not needed.
+
+From the host, `scripts/snapdragon/run.py` sets the library paths and maps the `--hex-*` options to the
 `GGML_HEXAGON_*` environment variables:
 
 ```
-$ ./scripts/snapdragon/run.py --target linux:user@host -- whisper-cli -m ~/models/whisper/ggml-base.bin -f ~/models/whisper/jfk.wav
-$ ./scripts/snapdragon/run.py --target linux:user@host -- whisper-bench -m ~/models/whisper/ggml-base.bin
+$ ./scripts/snapdragon/run.py --target linux:user@host -- whisper-cli -m ~/models/whisper/ggml-base-q8_0.bin -f ~/models/whisper/jfk.wav
+$ ./scripts/snapdragon/run.py --target linux:user@host -- whisper-bench -m ~/models/whisper/ggml-base-q8_0.bin
 $ ./scripts/snapdragon/run.py --target linux:user@host --hex-opfilter MUL_MAT -- whisper-cli ...
 ```
 
 Look for `using HTP0 backend` in the log.
 
+## Model types
+
+All the weight types produced by `whisper-quantize` run on HTP: F16, Q8_0, Q4_0, Q4_1, Q5_0, Q5_1 and Q2_K-Q6_K.
+
+**Q8_0 is the recommended type.** With Q4_1, Q5_0, Q5_1 (the quantized models published on Hugging Face), Q2_K and Q3_K
+the token embedding lookup (GET_ROWS) is not supported by HTP and runs on CPU at every decoder step. The transcription
+is correct, but decoding is about 2x slower than with Q8_0.
+
+To get a different type, requantize the F16 model: `whisper-quantize models/ggml-base.bin models/ggml-base-q4_k.bin q4_k`.
+
 ## Status
 
-Tested on Arduino VENTUNO Q (QCS8275, HTP v75), `whisper-cli` on `samples/jfk.wav`, encoder time,
-4 threads, median of 4 interleaved runs (first run discarded). The transcript matches the CPU run of the same model.
+Tested on Arduino VENTUNO Q (QCS8275, HTP v75), `whisper-cli` with default options (flash attention, 5 beams), 4 threads.
 
-| Model | CPU Q8_0 | HTP F16 | HTP Q8_0 | HTP Q4_0 | HTP Q4_K | HTP Q6_K | HTP Q5_K |
-|-------|----------|---------|----------|----------|----------|----------|----------|
-| base  | 845 ms   | 185 ms  | 209 ms   | 197 ms   | 204 ms   | 281 ms   | 308 ms   |
-| small | 2641 ms  | 413 ms  | 491 ms   | 447 ms   | 483 ms   | 815 ms   | 915 ms   |
+Encoder time on `samples/jfk.wav` (11.0 s), median of interleaved runs, first run discarded:
 
-HTP runs F16, Q8_0, Q4_0, Q4_1, Q4_K, Q5_K and Q6_K weights natively. To get a quantized model, requantize the F16 one:
-`whisper-quantize models/ggml-base.bin models/ggml-base-q4_k.bin q4_k`.
+| Model | CPU Q5_1 | HTP Q5_1 | CPU Q8_0 | HTP Q8_0 |
+|-------|----------|----------|----------|----------|
+| tiny  | 800 ms   | 60 ms    | 452 ms   | 58 ms    |
+| base  | 1791 ms  | 99 ms    | 1506 ms  | 99 ms    |
+| small | 6848 ms  | 222 ms   | 2640 ms  | 224 ms   |
+
+Full transcription of `gb1.ogg` (198.7 s, from `make samples`), processing time without model load and real-time factor:
+
+| Model | CPU Q5_1        | HTP Q5_1       | CPU Q8_0        | HTP Q8_0       |
+|-------|-----------------|----------------|-----------------|----------------|
+| tiny  | 28.9 s (0.145)  | 15.0 s (0.075) | 18.7 s (0.094)  | 8.0 s (0.040)  |
+| base  | 40.1 s (0.202)  | 19.4 s (0.098) | 26.6 s (0.134)  | 10.5 s (0.053) |
+| small | 178.5 s (0.898) | 30.6 s (0.154) | 107.1 s (0.539) | 17.4 s (0.087) |
+
+HTP and CPU transcripts agree on 98-99% of the words. The differences are mostly proper names, in both directions:
+small numerical differences change the beam search path.
 
 ## Open issues
 
-* `Q5_0`/`Q5_1`, the quantized whisper models published on Hugging Face, are not supported by HTP: MUL_MAT runs on CPU,
-  slower than a pure CPU run (`-ng`).
 * CPY with f32 <-> f16 conversion is only supported by HTP when src and dst have the same shape and rows fit in VTCM.
   The KV cache writes use a `ggml_view_2d` with the source shape for this reason. With `-nfa` the V cache copy
   (transposed f32 -> f16) is still not supported and whisper aborts.
+* GET_ROWS is not supported by HTP for Q4_1, Q5_0, Q5_1, Q2_K and Q3_K weights (see [Model types](#model-types)).
+
+## Backend development
+
+The Hexagon backend is developed in [llama.cpp](https://github.com/ggml-org/llama.cpp) and synced into `ggml/`.
+Its profiling, tracing and binary inspection tools are in llama.cpp, see `scripts/snapdragon/ggml-hexagon-*.py` and
+`docs/backend/snapdragon/developer.md` there.

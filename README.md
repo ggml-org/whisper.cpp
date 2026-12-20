@@ -28,6 +28,7 @@ High-performance inference of [OpenAI's Whisper](https://github.com/openai/whisp
 - [AMD Ryzen AI NPU Support](#amd-ryzen-ai-npu-support)
 - [OpenVINO Support](#openvino-support)
 - [Huawei Ascend NPU Support](#huawei-ascend-npu-support)
+- [Qualcomm Hexagon NPU Support](#qualcomm-hexagon-npu-support)
 - [Moore Threads GPU Support](#moore-threads-gpu-support)
 - [C-style API](https://github.com/ggml-org/whisper.cpp/blob/master/include/whisper.h)
 - [Voice Activity Detection (VAD)](#voice-activity-detection-vad)
@@ -515,6 +516,34 @@ Run the inference examples as usual, for example:
 
 - If you have trouble with Huawei Ascend NPU device, please create a issue with **[CANN]** prefix/tag.
 - If you run successfully with your Huawei Ascend NPU device, please help update the table `Verified devices`.
+
+## Qualcomm Hexagon NPU support
+
+On Snapdragon devices, the encoder and the decoder can run on the Hexagon NPU (HTP) via the ggml Hexagon backend.
+
+**Verified devices**
+| Device            | SoC     | HTP | Status  |
+|:-----------------:|:-------:|:---:|:-------:|
+| Arduino VENTUNO Q | QCS8275 | v75 | Support |
+
+Build `whisper.cpp` in the Snapdragon toolchain container (only Docker is needed on the host) and push it to the device:
+
+```
+./scripts/snapdragon/build.py --target linux:user@host --push   # Linux
+./scripts/snapdragon/build.py --target adb --push               # Android
+```
+
+Run the inference examples on the device as usual, the HTP is used by default (`-ng` forces the CPU):
+
+```
+LD_LIBRARY_PATH=./lib ./bin/whisper-cli -m ggml-base-q8_0.bin -f jfk.wav -t 4
+```
+
+See [docs/backend/snapdragon/README.md](docs/backend/snapdragon/README.md) for manual builds, supported model types, performance and known issues.
+
+*Notes:*
+
+- If you run successfully with your Snapdragon device, please help update the table `Verified devices`.
 
 ## Moore Threads GPU support
 
