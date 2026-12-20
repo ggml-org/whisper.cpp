@@ -2184,8 +2184,9 @@ static struct ggml_cgraph * whisper_build_graph_encoder(
                         0, 2, 1, 3);
 
             if (wctx.params.flash_attn) {
-                ggml_build_forward_expand(gf, ggml_cpy(ctx0, Kcur, ggml_view_1d(ctx0, kv_pad.k, n_ctx*n_state, 0)));
-                ggml_build_forward_expand(gf, ggml_cpy(ctx0, Vcur, ggml_view_1d(ctx0, kv_pad.v, n_ctx*n_state, 0)));
+                // dst has the same 2D shape as src: some backends (e.g. Hexagon) cannot convert and reshape in one CPY
+                ggml_build_forward_expand(gf, ggml_cpy(ctx0, Kcur, ggml_view_2d(ctx0, kv_pad.k, n_state, n_ctx, ggml_row_size(kv_pad.k->type, n_state), 0)));
+                ggml_build_forward_expand(gf, ggml_cpy(ctx0, Vcur, ggml_view_2d(ctx0, kv_pad.v, n_state, n_ctx, ggml_row_size(kv_pad.v->type, n_state), 0)));
 
                 struct ggml_tensor * K =
                     ggml_view_3d(ctx0, kv_pad.k,
@@ -2365,15 +2366,15 @@ static struct ggml_cgraph * whisper_build_graph_cross(
         struct ggml_tensor * v;
 
         if (wctx.params.flash_attn) {
-            k = ggml_view_1d(ctx0, wstate.kv_cross.k, n_state*n_ctx,
+            k = ggml_view_2d(ctx0, wstate.kv_cross.k, n_state, n_ctx, ggml_row_size(wstate.kv_cross.k->type, n_state),
                     (ggml_element_size(wstate.kv_cross.k)*n_state)*(il*n_ctx_pad));
 
-            v = ggml_view_1d(ctx0, wstate.kv_cross.v, n_state*n_ctx,
+            v = ggml_view_2d(ctx0, wstate.kv_cross.v, n_state, n_ctx, ggml_row_size(wstate.kv_cross.v->type, n_state),
                     (ggml_element_size(wstate.kv_cross.v)*n_state)*(il*n_ctx_pad));
         } else {
             Vcross = ggml_transpose(ctx0, ggml_reshape_2d(ctx0, Vcross, n_state, n_ctx));
 
-            k = ggml_view_1d(ctx0, wstate.kv_cross.k, n_state*n_ctx,
+            k = ggml_view_2d(ctx0, wstate.kv_cross.k, n_state, n_ctx, ggml_row_size(wstate.kv_cross.k->type, n_state),
                     (ggml_element_size(wstate.kv_cross.k)*n_state)*(il*n_ctx));
 
             v = ggml_view_2d(ctx0, wstate.kv_cross.v, n_ctx, n_state,
@@ -2636,15 +2637,15 @@ static struct ggml_cgraph * whisper_build_graph_decoder(
                 struct ggml_tensor * v;
 
                 if (wctx.params.flash_attn) {
-                    k = ggml_view_1d(ctx0, kv_self.k, n_tokens*n_state,
+                    k = ggml_view_2d(ctx0, kv_self.k, n_state, n_tokens, ggml_row_size(kv_self.k->type, n_state),
                             (ggml_element_size(kv_self.k)*n_state)*(il*n_ctx + kv_head));
 
-                    v = ggml_view_1d(ctx0, kv_self.v, n_tokens*n_state,
+                    v = ggml_view_2d(ctx0, kv_self.v, n_state, n_tokens, ggml_row_size(kv_self.v->type, n_state),
                             (ggml_element_size(kv_self.v)*n_state)*(il*n_ctx + kv_head));
                 } else {
                     Vcur = ggml_transpose(ctx0, ggml_reshape_2d(ctx0, Vcur, n_state, n_tokens));
 
-                    k = ggml_view_1d(ctx0, kv_self.k, n_tokens*n_state,
+                    k = ggml_view_2d(ctx0, kv_self.k, n_state, n_tokens, ggml_row_size(kv_self.k->type, n_state),
                             (ggml_element_size(kv_self.k)*n_state)*(il*n_ctx + kv_head));
 
                     v = ggml_view_2d(ctx0, kv_self.v, n_tokens, n_state,

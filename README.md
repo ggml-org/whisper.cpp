@@ -28,6 +28,7 @@ High-performance inference of [OpenAI's Whisper](https://github.com/openai/whisp
 - [AMD Ryzen AI NPU Support](#amd-ryzen-ai-npu-support)
 - [OpenVINO Support](#openvino-support)
 - [Huawei Ascend NPU Support](#huawei-ascend-npu-support)
+- [Qualcomm Hexagon NPU Support](#qualcomm-hexagon-npu-support)
 - [Moore Threads GPU Support](#moore-threads-gpu-support)
 - [C-style API](https://github.com/ggml-org/whisper.cpp/blob/master/include/whisper.h)
 - [Voice Activity Detection (VAD)](#voice-activity-detection-vad)
@@ -515,6 +516,39 @@ Run the inference examples as usual, for example:
 
 - If you have trouble with Huawei Ascend NPU device, please create a issue with **[CANN]** prefix/tag.
 - If you run successfully with your Huawei Ascend NPU device, please help update the table `Verified devices`.
+
+## Qualcomm Hexagon NPU support
+
+On Snapdragon devices, the encoder and the decoder can run on the Hexagon NPU (HTP) via the ggml Hexagon backend.
+
+**Verified devices**
+| Device            | SoC     | HTP | Status  |
+|:-----------------:|:-------:|:---:|:-------:|
+| Arduino VENTUNO Q | QCS8275 | v75 | Support |
+
+Build `whisper.cpp` in the Snapdragon toolchain container (only Docker is needed on the host):
+
+```
+docker run -it --rm -u $(id -u):$(id -g) --volume $(pwd):/workspace --platform linux/amd64 ghcr.io/snapdragon-toolchain/arm64-linux:v0.8
+
+# inside the container
+cp docs/backend/snapdragon/CMakeUserPresets.json .
+cmake --preset arm64-linux-snapdragon-release -B build-snapdragon
+cmake --build build-snapdragon -j $(nproc)
+cmake --install build-snapdragon --prefix pkg-snapdragon/whisper.cpp
+```
+
+Copy `pkg-snapdragon/whisper.cpp` to the device and run the inference examples there as usual, the HTP is used by default (`-ng` forces the CPU):
+
+```
+LD_LIBRARY_PATH=./lib ./bin/whisper-cli -m ggml-base-q8_0.bin -f jfk.wav -t 4
+```
+
+See [docs/backend/snapdragon/README.md](docs/backend/snapdragon/README.md) for Android builds, installation, supported model types, performance and known issues.
+
+*Notes:*
+
+- If you run successfully with your Snapdragon device, please help update the table `Verified devices`.
 
 ## Moore Threads GPU support
 
