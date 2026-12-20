@@ -11,6 +11,7 @@
 .vimspector.json
 /CMakeSettings.json
 /CMakeUserPresets.json
+/CMakeUserPresets.json.bak
 /talk-llama.dSYM/
 
 build/

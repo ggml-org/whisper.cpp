@@ -9,8 +9,8 @@ The HTP device is registered as a GPU-type device, so whisper tools use it by de
 The cross-compilation toolchain images are provided by the
 [Qualcomm Snapdragon Toolchain registry](https://github.com/snapdragon-toolchain):
 
-* **Android toolchain**: `ghcr.io/snapdragon-toolchain/arm64-android:v0.7`
-* **Linux toolchain**: `ghcr.io/snapdragon-toolchain/arm64-linux:v0.7`
+* **Android toolchain**: `ghcr.io/snapdragon-toolchain/arm64-android:v0.8`
+* **Linux toolchain**: `ghcr.io/snapdragon-toolchain/arm64-linux:v0.8`
 
 Only Docker is required on the host.
 
@@ -36,7 +36,7 @@ Use `--toolchain-version` to select a different container tag and `--no-docker` 
 ### Manual CMake Build
 
 ```bash
-~/src/whisper.cpp$ docker run -it --rm -u $(id -u):$(id -g) --volume $(pwd):/workspace --platform linux/amd64 ghcr.io/snapdragon-toolchain/arm64-linux:v0.7
+~/src/whisper.cpp$ docker run -it --rm -u $(id -u):$(id -g) --volume $(pwd):/workspace --platform linux/amd64 ghcr.io/snapdragon-toolchain/arm64-linux:v0.8
 
 [d]/workspace> cp docs/backend/snapdragon/CMakeUserPresets.json .
 [d]/workspace> cmake --preset arm64-linux-snapdragon-release -B build-snapdragon
