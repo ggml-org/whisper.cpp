@@ -1529,7 +1529,25 @@ static bool whisper_model_load(struct whisper_model_loader * loader, whisper_con
         read_safe(loader, hparams.n_mels);
         read_safe(loader, hparams.ftype);
 
-        assert(hparams.n_text_state == hparams.n_audio_state);
+        if (hparams.n_vocab <= 0 ||
+            hparams.n_audio_ctx <= 0 || hparams.n_audio_state <= 0 || hparams.n_audio_head <= 0 || hparams.n_audio_layer <= 0 ||
+            hparams.n_text_ctx  <= 0 || hparams.n_text_state  <= 0 || hparams.n_text_head  <= 0 || hparams.n_text_layer  <= 0 ||
+            hparams.n_mels <= 0) {
+            WHISPER_LOG_ERROR("%s: invalid model hyperparameters (non-positive dimension)\n", __func__);
+            return false;
+        }
+
+        if (hparams.n_text_state != hparams.n_audio_state) {
+            WHISPER_LOG_ERROR("%s: invalid model hyperparameters (n_text_state %d != n_audio_state %d)\n",
+                              __func__, hparams.n_text_state, hparams.n_audio_state);
+            return false;
+        }
+
+        if (hparams.n_audio_state % hparams.n_audio_head != 0 ||
+            hparams.n_text_state  % hparams.n_text_head  != 0) {
+            WHISPER_LOG_ERROR("%s: invalid model hyperparameters (state size not divisible by head count)\n", __func__);
+            return false;
+        }
 
         std::string mver = "";
 
