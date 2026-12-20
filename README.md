@@ -526,20 +526,25 @@ On Snapdragon devices, the encoder and the decoder can run on the Hexagon NPU (H
 |:-----------------:|:-------:|:---:|:-------:|
 | Arduino VENTUNO Q | QCS8275 | v75 | Support |
 
-Build `whisper.cpp` in the Snapdragon toolchain container (only Docker is needed on the host) and push it to the device:
+Build `whisper.cpp` in the Snapdragon toolchain container (only Docker is needed on the host):
 
 ```
-./scripts/snapdragon/build.py --target linux:user@host --push   # Linux
-./scripts/snapdragon/build.py --target adb --push               # Android
+docker run -it --rm -u $(id -u):$(id -g) --volume $(pwd):/workspace --platform linux/amd64 ghcr.io/snapdragon-toolchain/arm64-linux:v0.8
+
+# inside the container
+cp docs/backend/snapdragon/CMakeUserPresets.json .
+cmake --preset arm64-linux-snapdragon-release -B build-snapdragon
+cmake --build build-snapdragon -j $(nproc)
+cmake --install build-snapdragon --prefix pkg-snapdragon/whisper.cpp
 ```
 
-Run the inference examples on the device as usual, the HTP is used by default (`-ng` forces the CPU):
+Copy `pkg-snapdragon/whisper.cpp` to the device and run the inference examples there as usual, the HTP is used by default (`-ng` forces the CPU):
 
 ```
 LD_LIBRARY_PATH=./lib ./bin/whisper-cli -m ggml-base-q8_0.bin -f jfk.wav -t 4
 ```
 
-See [docs/backend/snapdragon/README.md](docs/backend/snapdragon/README.md) for manual builds, supported model types, performance and known issues.
+See [docs/backend/snapdragon/README.md](docs/backend/snapdragon/README.md) for Android builds, installation, supported model types, performance and known issues.
 
 *Notes:*
 

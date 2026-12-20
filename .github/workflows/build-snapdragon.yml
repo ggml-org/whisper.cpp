@@ -9,7 +9,6 @@ on:
             'ggml/include/ggml-hexagon.h',
             'ggml/src/ggml-hexagon/**',
             'docs/backend/snapdragon/**',
-            'scripts/snapdragon/**',
             'cmake/arm64-linux-clang.cmake']
 
   pull_request:
@@ -18,7 +17,6 @@ on:
             'ggml/include/ggml-hexagon.h',
             'ggml/src/ggml-hexagon/**',
             'docs/backend/snapdragon/**',
-            'scripts/snapdragon/**',
             'cmake/arm64-linux-clang.cmake']
 
 permissions:

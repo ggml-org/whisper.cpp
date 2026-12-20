@@ -16,24 +16,8 @@ Only Docker is required on the host.
 
 ## How to Build
 
-### Using build.py script (Recommended)
-
-`scripts/snapdragon/build.py` copies `docs/backend/snapdragon/CMakeUserPresets.json` to the repo root,
-runs the build in the toolchain container, installs into `pkg-TARGET/whisper.cpp` and optionally pushes it to the device.
-
-Linux target (e.g. Arduino VENTUNO Q), deployed to `~/whisper.cpp` on the device:
-```
-$ ./scripts/snapdragon/build.py --target linux:user@host --push
-```
-
-Android target:
-```
-$ ./scripts/snapdragon/build.py --target adb --push
-```
-
-Use `--toolchain-version` to select a different container tag and `--no-docker` to build natively.
-
-### Manual CMake Build
+Start the toolchain container from the repository root and build with the CMake presets (the CI runs the same commands).
+Linux target (e.g. Arduino VENTUNO Q):
 
 ```bash
 ~/src/whisper.cpp$ docker run -it --rm -u $(id -u):$(id -g) --volume $(pwd):/workspace --platform linux/amd64 ghcr.io/snapdragon-toolchain/arm64-linux:v0.8
@@ -44,28 +28,49 @@ Use `--toolchain-version` to select a different container tag and `--no-docker` 
 [d]/workspace> cmake --install build-snapdragon --prefix pkg-snapdragon/whisper.cpp
 ```
 
+For Android, use the `arm64-android:v0.8` image and the `arm64-android-snapdragon-release` preset.
+
+The images are `linux/amd64` only: on ARM hosts (e.g. Apple Silicon) the container runs emulated and the build is slower.
+
 The package contains `bin/` (whisper tools) and `lib/` (ggml, whisper and the `libggml-htp-v*.so` DSP skels).
+
+## How to Install
+
+Linux, over SSH (`rsync -a` keeps the library symlinks):
+
+```
+~/src/whisper.cpp$ rsync -a pkg-snapdragon/whisper.cpp/ user@host:whisper.cpp/
+```
+
+Android, with ADB on the host (the toolchain image does not provide it):
+
+```
+~/src/whisper.cpp$ adb push pkg-snapdragon/whisper.cpp /data/local/tmp/
+```
+
+Copy the models and the audio files to the device in the same way.
 
 ## How to Run
 
 On the device, from the package directory (HTP is used by default, `-ng` forces CPU):
 
 ```
+$ cd ~/whisper.cpp
 $ LD_LIBRARY_PATH=./lib ./bin/whisper-cli -m ggml-base-q8_0.bin -f jfk.wav -t 4
 ```
 
-The `libggml-htp-v*.so` DSP skel is loaded from the directory of `libggml-hexagon.so`, `ADSP_LIBRARY_PATH` is not needed.
-
-From the host, `scripts/snapdragon/run.py` sets the library paths and maps the `--hex-*` options to the
-`GGML_HEXAGON_*` environment variables:
+On Android:
 
 ```
-$ ./scripts/snapdragon/run.py --target linux:user@host -- whisper-cli -m ~/models/whisper/ggml-base-q8_0.bin -f ~/models/whisper/jfk.wav
-$ ./scripts/snapdragon/run.py --target linux:user@host -- whisper-bench -m ~/models/whisper/ggml-base-q8_0.bin
-$ ./scripts/snapdragon/run.py --target linux:user@host --hex-opfilter MUL_MAT -- whisper-cli ...
+$ adb shell "cd /data/local/tmp/whisper.cpp && LD_LIBRARY_PATH=./lib ./bin/whisper-cli -m ggml-base-q8_0.bin -f jfk.wav -t 4"
 ```
 
 Look for `using HTP0 backend` in the log.
+
+The `libggml-htp-v*.so` DSP skel is loaded from the directory of `libggml-hexagon.so`, `ADSP_LIBRARY_PATH` is not needed.
+The backend options (number of sessions, op filter, profiling, ...) are set with the `GGML_HEXAGON_*` environment variables,
+see [Environment variables](https://github.com/ggml-org/llama.cpp/blob/master/docs/backend/snapdragon/README.md#environment-variables)
+in the llama.cpp documentation.
 
 ## Model types
 
