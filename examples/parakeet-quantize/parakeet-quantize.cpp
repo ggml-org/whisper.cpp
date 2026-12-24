@@ -106,11 +106,15 @@ static bool parakeet_model_quantize(const std::string & fname_inp, const std::st
     {
         int32_t n_mel, n_fb;
         finp.read((char *) &n_mel, sizeof(n_mel));
-        fout.write((char *) &n_mel, sizeof(n_mel));
         finp.read((char *) &n_fb,  sizeof(n_fb));
+        if (!finp || n_mel < 0 || n_fb < 0) {
+            fprintf(stderr, "%s: invalid mel filterbank dimensions (%d x %d)\n", __func__, n_mel, n_fb);
+            return false;
+        }
+        fout.write((char *) &n_mel, sizeof(n_mel));
         fout.write((char *) &n_fb,  sizeof(n_fb));
 
-        const size_t n = (size_t) n_mel * n_fb;
+        const size_t n = (size_t) n_mel * (size_t) n_fb;
         std::vector<float> buf(n);
         finp.read((char *) buf.data(), n * sizeof(float));
         fout.write((char *) buf.data(), n * sizeof(float));
@@ -120,6 +124,10 @@ static bool parakeet_model_quantize(const std::string & fname_inp, const std::st
     {
         int32_t n_window;
         finp.read((char *) &n_window, sizeof(n_window));
+        if (!finp || n_window < 0) {
+            fprintf(stderr, "%s: invalid window size %d\n", __func__, n_window);
+            return false;
+        }
         fout.write((char *) &n_window, sizeof(n_window));
 
         std::vector<float> buf(n_window);
@@ -129,6 +137,10 @@ static bool parakeet_model_quantize(const std::string & fname_inp, const std::st
 
     // TDT durations
     {
+        if (hparams.n_tdt_durations < 0) {
+            fprintf(stderr, "%s: invalid n_tdt_durations %d\n", __func__, hparams.n_tdt_durations);
+            return false;
+        }
         std::vector<uint32_t> buf(hparams.n_tdt_durations);
         finp.read((char *) buf.data(), hparams.n_tdt_durations * sizeof(uint32_t));
         fout.write((char *) buf.data(), hparams.n_tdt_durations * sizeof(uint32_t));
@@ -138,11 +150,19 @@ static bool parakeet_model_quantize(const std::string & fname_inp, const std::st
     {
         int32_t n_tokens;
         finp.read((char *) &n_tokens, sizeof(n_tokens));
+        if (!finp || n_tokens < 0) {
+            fprintf(stderr, "%s: invalid vocab size %d\n", __func__, n_tokens);
+            return false;
+        }
         fout.write((char *) &n_tokens, sizeof(n_tokens));
 
         for (int i = 0; i < n_tokens; ++i) {
             int32_t len;
             finp.read((char *) &len, sizeof(len));
+            if (!finp || len < 0) {
+                fprintf(stderr, "%s: invalid token length %d\n", __func__, len);
+                return false;
+            }
             fout.write((char *) &len, sizeof(len));
 
             std::string token(len, '\0');
