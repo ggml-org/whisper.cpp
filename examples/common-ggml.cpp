@@ -115,10 +115,19 @@ bool ggml_common_quantize_0(
             return false;
         }
 
+        if (length < 0) {
+            fprintf(stderr, "%s: invalid tensor name length %d in model file\n", __func__, length);
+            return false;
+        }
+
         int32_t nelements = 1;
         int32_t ne[4] = { 1, 1, 1, 1 };
         for (int i = 0; i < n_dims; ++i) {
             finp.read (reinterpret_cast<char *>(&ne[i]), sizeof(ne[i]));
+            if (!finp || ne[i] <= 0 || nelements > INT32_MAX / ne[i]) {
+                fprintf(stderr, "%s: invalid tensor dimension ne[%d] = %d in model file\n", __func__, i, ne[i]);
+                return false;
+            }
             nelements *= ne[i];
         }
 
