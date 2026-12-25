@@ -48,7 +48,7 @@ static void vad_print_usage(int /*argc*/, char ** argv, const cli_params & param
 
 static char * requires_value_error(const std::string & arg) {
     fprintf(stderr, "error: argument %s requires value\n", arg.c_str());
-    exit(0);
+    exit(1);
 }
 
 static bool vad_params_parse(int argc, char ** argv, cli_params & params) {
@@ -74,7 +74,7 @@ static bool vad_params_parse(int argc, char ** argv, cli_params & params) {
         else {
             fprintf(stderr, "error: unknown argument: %s\n", arg.c_str());
             vad_print_usage(argc, argv, params);
-            exit(0);
+            exit(1);
         }
     }
 
@@ -120,6 +120,7 @@ int main(int argc, char ** argv) {
     // Detect speech in the input audio file.
     if (!whisper_vad_detect_speech(vctx, pcmf32.data(), pcmf32.size())) {
         fprintf(stderr, "error: failed to detect speech\n");
+        whisper_vad_free(vctx);
         return 3;
     }
 
@@ -133,6 +134,11 @@ int main(int argc, char ** argv) {
     params.speech_pad_ms = cli_params.vad_speech_pad_ms;
     params.samples_overlap = cli_params.vad_samples_overlap;
     struct whisper_vad_segments * segments = whisper_vad_segments_from_probs(vctx, params);
+    if (segments == nullptr) {
+        fprintf(stderr, "error: failed to get speech segments\n");
+        whisper_vad_free(vctx);
+        return 4;
+    }
 
     printf("\n");
     printf("Detected %d speech segments:\n", whisper_vad_segments_n_segments(segments));
