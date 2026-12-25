@@ -7942,7 +7942,12 @@ int whisper_full_with_state(
                 !max_tokens_timestamp_ending &&
                 tokens_cur[tokens_cur.size() - 2].id < whisper_token_beg(ctx) &&
                 tokens_cur[tokens_cur.size() - 1].id > whisper_token_beg(ctx);
-            if (single_timestamp_ending) {
+            if (is_no_speech && params.audio_ctx == 0 && !params.no_timestamps && !params.single_segment &&
+                    whisper_n_audio_ctx(ctx) == WHISPER_CHUNK_SIZE * WHISPER_SAMPLE_RATE / WHISPER_HOP_LENGTH / 2) {
+                // Ignore timestamps from rejected text; overlap the next window by two seconds.
+                const int remaining = seek_end - seek;
+                seek_delta = remaining <= WHISPER_CHUNK_SIZE * 100 ? remaining : (WHISPER_CHUNK_SIZE - 2) * 100;
+            } else if (single_timestamp_ending) {
                 WHISPER_LOG_DEBUG("single timestamp ending - skip entire chunk\n");
                 seek_delta = std::min(seek_end - seek, WHISPER_CHUNK_SIZE * 100);
             }
