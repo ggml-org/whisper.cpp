@@ -3,6 +3,7 @@
 
 #include <cstdio>
 #include <cfloat>
+#include <cmath>
 #include <string>
 #include <cstring>
 
@@ -80,6 +81,14 @@ int main() {
         assert(t0 >= vad_prev_end); // segments are ordered and non-overlapping
         vad_prev_end = t1;
     }
+
+    // negative or NaN samples_overlap must be rejected, not overflow the VAD buffer.
+    // ref: https://github.com/ggml-org/whisper.cpp/issues/4281
+    struct whisper_full_params wparams_bad_overlap = wparams;
+    wparams_bad_overlap.vad_params.samples_overlap = -2.5f;
+    assert(whisper_full_parallel(wctx, wparams_bad_overlap, pcmf32.data(), pcmf32.size(), 1) != 0);
+    wparams_bad_overlap.vad_params.samples_overlap = NAN;
+    assert(whisper_full_parallel(wctx, wparams_bad_overlap, pcmf32.data(), pcmf32.size(), 1) != 0);
 
     // non-VAD call after a VAD call on the same context must not use stale VAD state.
     // ref: https://github.com/ggml-org/whisper.cpp/issues/4113
