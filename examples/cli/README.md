@@ -103,3 +103,19 @@ reduce this behaviour:
   decoded.
 - As a last resort, **`--suppress-regex REGEX`** filters tokens matching a
   known phantom pattern.
+
+### Multiple language detection
+
+To detect multiple languages within a single audio file, use a multilingual Whisper model with the `--detect-languages` (`-dls`) option:
+
+```bash
+./build/bin/whisper-cli -m models/ggml-tiny.bin -f audio.wav -dls
+```
+
+The default detection interval is 30 seconds. Use `--language-step` to configure the interval in milliseconds:
+
+```bash
+./build/bin/whisper-cli -m models/ggml-tiny.bin -f audio.wav -dls --language-step 10000
+```
+
+Detected languages are reported without duplicates. This sampling-based approach may miss short language transitions or misclassify silence. The existing `--detect-language` option remains unchanged.
