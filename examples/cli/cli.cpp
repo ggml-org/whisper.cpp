@@ -1279,9 +1279,14 @@ int main(int argc, char ** argv) {
 
             const int64_t start_ms = params.offset_t_ms;
 
-            const int64_t end_ms = params.duration_ms > 0
-                ? std::min(start_ms + params.duration_ms, duration_ms)
-                : duration_ms;
+            // the detector rejects offsets at or past the last valid mel frame,
+            // which can end before the audio does
+            const int64_t mel_end_ms =
+                (1000LL * whisper_n_len(ctx) * WHISPER_HOP_LENGTH) / WHISPER_SAMPLE_RATE;
+
+            const int64_t end_ms = std::min(
+                params.duration_ms > 0 ? start_ms + params.duration_ms : duration_ms,
+                std::min(duration_ms, mel_end_ms));
 
             const int step_ms = params.language_step_ms;
 
