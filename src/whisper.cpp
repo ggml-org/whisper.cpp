@@ -6836,6 +6836,11 @@ static bool whisper_vad(
 
     const whisper_vad_params & vad_params = params.vad_params;
 
+    if (!(vad_params.samples_overlap >= 0.0f)) {
+        WHISPER_LOG_ERROR("%s: invalid samples_overlap %f (expected >= 0)\n", __func__, vad_params.samples_overlap);
+        return false;
+    }
+
     whisper_vad_segments * vad_segments = whisper_vad_segments_from_samples(vctx, vad_params, samples, n_samples);
 
     if (!vad_segments) {
@@ -6853,7 +6858,8 @@ static bool whisper_vad(
 
         WHISPER_LOG_INFO("%s: detected %d speech segments\n", __func__, (int)vad_segments->data.size());
         float overlap_seconds = vad_params.samples_overlap;
-        int overlap_samples = overlap_seconds * WHISPER_SAMPLE_RATE;
+        // segment ends are clamped to n_samples - 1 below, so a larger overlap only risks int overflow
+        int overlap_samples = (int) std::min((double) overlap_seconds * WHISPER_SAMPLE_RATE, (double) n_samples);
 
         for (int i = 0; i < (int)vad_segments->data.size(); i++) {
             int segment_start_samples = cs_to_samples(vad_segments->data[i].start);
