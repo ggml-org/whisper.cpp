@@ -140,6 +140,16 @@ target_compile_definitions(${LANG_DETECT_ABORT_TEST} PRIVATE
 add_test(NAME ${LANG_DETECT_ABORT_TEST} COMMAND ${LANG_DETECT_ABORT_TEST})
 set_tests_properties(${LANG_DETECT_ABORT_TEST} PROPERTIES LABELS "tiny;gh")
 
+# invalid/tiny temperature_inc must not cause an unbounded loop (#4286)
+set(TEMP_INC_TEST test-whisper-temperature-inc)
+add_executable(${TEMP_INC_TEST} ${TEMP_INC_TEST}.cpp)
+target_include_directories(${TEMP_INC_TEST} PRIVATE ../include ../ggml/include ../examples)
+target_link_libraries(${TEMP_INC_TEST} PRIVATE common)
+target_compile_definitions(${TEMP_INC_TEST} PRIVATE
+    WHISPER_MODEL_PATH="${PROJECT_SOURCE_DIR}/models/for-tests-ggml-tiny.bin")
+add_test(NAME ${TEMP_INC_TEST} COMMAND ${TEMP_INC_TEST})
+set_tests_properties(${TEMP_INC_TEST} PROPERTIES LABELS "tiny;gh")
+
 # VAD test tests VAD in isolation
 set(VAD_TEST test-vad)
 add_executable(${VAD_TEST} ${VAD_TEST}.cpp)

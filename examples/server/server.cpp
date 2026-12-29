@@ -844,7 +844,29 @@ int main(int argc, char ** argv) {
         auto audio_file = req.get_file_value("file");
 
         whisper_params params = default_params;
-        get_req_parameters(req, params);
+        try {
+            get_req_parameters(req, params);
+        } catch (const std::exception & e) {
+            fprintf(stderr, "error: invalid request parameter: %s\n", e.what());
+            res.status = 400;
+            res.set_content("{\"error\":\"invalid request parameter\"}", "application/json");
+            return;
+        }
+
+        if (!std::isfinite(params.temperature) || params.temperature < 0.0f) {
+            fprintf(stderr, "error: invalid temperature (%f)\n", params.temperature);
+            res.status = 400;
+            res.set_content("{\"error\":\"invalid temperature\"}", "application/json");
+            return;
+        }
+        if (!std::isfinite(params.temperature_inc) ||
+            (params.temperature_inc > 0.0f && params.temperature < 1.0f + 1e-6f &&
+             params.temperature_inc < 0.01f)) {
+            fprintf(stderr, "error: invalid temperature_inc (%g)\n", params.temperature_inc);
+            res.status = 400;
+            res.set_content("{\"error\":\"invalid temperature_inc\"}", "application/json");
+            return;
+        }
 
         std::string filename{audio_file.filename};
         printf("Received request: %s\n", filename.c_str());

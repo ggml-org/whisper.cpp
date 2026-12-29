@@ -7043,14 +7043,38 @@ int whisper_full_with_state(
         return 0;
     }
 
+    if (!std::isfinite(params.temperature) || params.temperature < 0.0f) {
+        WHISPER_LOG_ERROR("%s: invalid temperature (%f)\n", __func__, params.temperature);
+        return -4;
+    }
+
+    if (!std::isfinite(params.temperature_inc)) {
+        WHISPER_LOG_ERROR("%s: invalid temperature_inc (%f)\n", __func__, params.temperature_inc);
+        return -4;
+    }
+
     // a set of temperatures to use
     // [ t0, t0 + delta, t0 + 2*delta, ..., < 1.0f + 1e-6f ]
+    const int max_temperatures = 128;
     std::vector<float> temperatures;
     if (params.temperature_inc > 0.0f) {
-        for (float t = params.temperature; t < 1.0f + 1e-6f; t += params.temperature_inc) {
+        for (float t = params.temperature; t < 1.0f + 1e-6f; ) {
+            if ((int) temperatures.size() >= max_temperatures) {
+                WHISPER_LOG_ERROR("%s: temperature_inc (%g) produces too many fallback temperatures (max = %d)\n",
+                        __func__, params.temperature_inc, max_temperatures);
+                return -4;
+            }
             temperatures.push_back(t);
+            const float t_next = t + params.temperature_inc;
+            if (!(t_next > t)) {
+                WHISPER_LOG_ERROR("%s: temperature_inc (%g) is too small to advance temperature (%f)\n",
+                        __func__, params.temperature_inc, t);
+                return -4;
+            }
+            t = t_next;
         }
-    } else {
+    }
+    if (temperatures.empty()) {
         temperatures.push_back(params.temperature);
     }
 
