@@ -113,6 +113,14 @@ target_link_libraries(${UTF8_TEST} PRIVATE common)
 add_test(NAME ${UTF8_TEST} COMMAND ${UTF8_TEST})
 set_tests_properties(${UTF8_TEST} PROPERTIES LABELS "unit")
 
+# Audio decoder unit test
+set(AUDIO_TEST test-common-audio)
+add_executable(${AUDIO_TEST} ${AUDIO_TEST}.cpp)
+target_include_directories(${AUDIO_TEST} PRIVATE ../examples)
+target_link_libraries(${AUDIO_TEST} PRIVATE common)
+add_test(NAME ${AUDIO_TEST} COMMAND ${AUDIO_TEST})
+set_tests_properties(${AUDIO_TEST} PROPERTIES LABELS "unit;gh")
+
 set(BUFFER_LOADER_TEST test-whisper-buffer-loader)
 add_executable(${BUFFER_LOADER_TEST} ${BUFFER_LOADER_TEST}.cpp)
 target_include_directories(${BUFFER_LOADER_TEST} PRIVATE ../include ../ggml/include ../examples)
