@@ -1185,7 +1185,6 @@ int main(int argc, char ** argv) {
     });
     svr->Post(sparams.request_path + "/load", [&](const Request &req, Response &res){
         std::lock_guard<std::mutex> lock(whisper_mutex);
-        state.store(SERVER_STATE_LOADING_MODEL);
         if (!req.has_file("model"))
         {
             fprintf(stderr, "error: no 'model' field in the request\n");
@@ -1204,17 +1203,23 @@ int main(int argc, char ** argv) {
             return;
         }
 
+        state.store(SERVER_STATE_LOADING_MODEL);
+
+        // load the new model first, so the current one survives a failed load
+        whisper_context * new_ctx = whisper_init_from_file_with_params(model.c_str(), cparams);
+
+        if (new_ctx == nullptr) {
+            fprintf(stderr, "error: model init failed, keeping the current model\n");
+            state.store(SERVER_STATE_READY);
+            const std::string error_resp = "{\"error\":\"failed to load model\"}";
+            res.status = 400;
+            res.set_content(error_resp, "application/json");
+            return;
+        }
+
         // clean up
         whisper_free(ctx);
-
-        // whisper init
-        ctx = whisper_init_from_file_with_params(model.c_str(), cparams);
-
-        // TODO perhaps load prior model here instead of exit
-        if (ctx == nullptr) {
-            fprintf(stderr, "error: model init  failed, no model loaded must exit\n");
-            exit(1);
-        }
+        ctx = new_ctx;
 
         // initialize openvino encoder. this has no effect on whisper.cpp builds that don't have OpenVINO configured
         whisper_ctx_init_openvino_encoder(ctx, nullptr, params.openvino_encode_device.c_str(), nullptr);
